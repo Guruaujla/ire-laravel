@@ -228,6 +228,31 @@ duplicates.
 provider records. Use it for a "browse provider records" view. Inactive
 records are included, so mark them.
 
+### Opening balance credits
+
+For a customer whose credit the accountant entered in the provider by hand,
+add a "Link existing credit" action to the ERP prepayment screen:
+
+1. `listRecords($tenantId, $connectionId, 'prepayment', customer: $erpCustomerId)`
+   lists that customer's open credits. Show `date`, `reference`,
+   `total_amount`, `open_amount`, and mark rows with `bound_erp_id` set or
+   `usable` false.
+2. A person picks one; send
+   `bindRecords($tenantId, $connectionId, 'prepayment', [['erp_id' => $erpPrepaymentId, 'provider_ref' => ..., 'customer' => $erpCustomerId]])`.
+3. Show `refused` rows with their `reason` as above, plus
+   `customer_mismatch` ("Belongs to another customer"), `no_open_credit`
+   ("Already used up"), `has_applications` ("Already applied; can't be
+   moved"), `record_already_bound` ("This ERP prepayment already holds
+   the credit it created"), `create_failed` ("This prepayment's create
+   failed; bind the credit under a new ERP prepayment"), `currency_unknown`
+   ("The provider reported no currency for this credit") and
+   `pending_change` ("A payment is still being recorded; try again
+   shortly"). List rows with `unusable_reason` `pending_change` the same way.
+
+Then apply and unapply the ERP prepayment as usual (refund and void are not
+offered yet). Details:
+[Opening balances](accounting-operations.md#opening-balances-credits-entered-in-the-provider).
+
 If a customer or item is neither bound nor created with `upsertCustomer` or
 `upsertItem`, an invoice that uses it is refused with
 `accounting.mapping_missing`.

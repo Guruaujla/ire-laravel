@@ -4,6 +4,10 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+- `docs/accounting-operations.md` and `docs/accounting-erp-screens.md` cover
+  binding a credit entered in QuickBooks or Xero (an opening balance) to an
+  ERP prepayment id with `accounting()->listRecords(..., 'prepayment', customer: ...)`
+  and `bindRecords(..., 'prepayment', ...)`.
 - New event `MeetingArtifactsReady`, fired for a verified `meeting.artifacts_ready`
   delivery (opt-in: list the event on the webhook): `tenantId`, `connectionId`,
   `meetingRef`, `externalRef`, `providerKey`, `stage` (`available` or `final`),

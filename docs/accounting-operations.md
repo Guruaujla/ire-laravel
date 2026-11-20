@@ -34,6 +34,9 @@ release gate returns `403 accounting.operation_disabled`; do not loop on it.
      records, `POST …/records/{entity}/match` proposes matches by email, SKU or
      name, `POST …/records/{entity}/bind` binds ERP ids to provider records.
      Or create customers and items with the upsert operations.
+   - Prepayments entered in the provider (opening balances):
+     `records/prepayment` lists, matches and binds a customer's open credits
+     (see [Opening balances](#opening-balances-credits-entered-in-the-provider)).
    - Codes (tax codes, payment methods, deposit/refund/income accounts):
      `GET …/reference-data/{kind}/options` pages the provider records a code
      kind (`payment_method`, `deposit_account`, `refund_account`,
@@ -234,6 +237,80 @@ recorded on the real invoice; applying the prepayment settles it.
 - **Tax.** No tax is recorded on a prepayment. If a retainer is taxable when
   paid (ask the accountant), issue a retainer invoice and record its payment
   with `accounting.invoice.create` and `accounting.payment.create` instead.
+
+#### Opening balances: credits entered in the provider
+
+A customer's credit the accountant entered in QuickBooks or Xero by hand (an
+opening balance from before the ERP) can be bound to an ERP prepayment id.
+After that, `prepayment.apply` and `prepayment.unapply` work on it as on a
+credit `prepayment.create` wrote. `prepayment.refund` and `prepayment.void`
+are not offered yet, for a bound credit or any other. Binding reads the
+provider only and writes nothing there.
+
+1. Bind the customer first (`records/customer`).
+2. `GET …/records/prepayment?tenant_id=…&customer=<erp customer id>` lists
+   that customer's open credits, read live: QuickBooks payments with an
+   unapplied amount, Xero overpayments with remaining credit. Each record has
+   `provider_ref`, `credit_type` (`payment` or `overpayment`), `currency`,
+   `date`, `reference`, `total_amount`, `open_amount`, `usable` and
+   `bound_erp_id` (the ERP id holding it now, or null). Follow `next_cursor`.
+   An unbound customer is `409 accounting.mapping_missing`; `source=snapshot`
+   and `q` are not offered for prepayments.
+3. Optional: `POST …/records/prepayment/match` with up to 25
+   `{erp_id, name, customer, amount?}` suggests credits by amount. It never
+   returns `matched`: a person confirms each one.
+4. `POST …/records/prepayment/bind` with `{erp_id, provider_ref, customer}`
+   rows. The runtime reads each credit on the connection's current company
+   and binds it only if it belongs to that customer, is in CAD, has open
+   credit, and is not held by another ERP id (bound, or written by
+   `prepayment.create`). A bound row has `prepayment` with `origin` (`bound`,
+   or `runtime` when the ERP id already holds the credit it created),
+   `change` (`linked`, `rebound` or `unchanged`), `previous_provider_ref`,
+   `total_amount` and `open_amount`. Its `mapping.revision` is the binding's
+   version stamp: it changes on every re-bind; compare it for equality only.
+
+Refused rows carry `reason`: `customer_mismatch`, `no_open_credit`,
+`not_usable_for_kind` (not CAD, or a Xero credit that is not a customer
+overpayment), `currency_unknown` (the provider reported no currency for the
+credit, so the runtime cannot verify it is CAD; listed with `currency` null), `bound_to_other_record` (with `bound_erp_id`),
+`record_already_bound` (the ERP id holds a different credit it created; with
+`bound_provider_ref`), `has_applications`, `create_failed` (this ERP id's
+own `prepayment.create` failed: bind the credit under a new erp_id), or
+`pending_change` (with `accounting.provider_unavailable`). A bound ERP id can
+be re-bound to another credit until the runtime has applied or unapplied it;
+after that the bind is refused with `has_applications`. While an apply or
+unapply of the ERP id is queued or running, a re-bind is refused with
+`pending_change`. An apply accepted before a re-bind but not yet queued
+is cancelled instead and answered `409 accounting.document_unlinked` with
+`reason` `mapping_changed`; nothing is sent. Resend it under a new
+`idempotency_key`. The 409 carries the cancelled job's `job_id` and
+`polling_url`. The same request again answers the same 409, and
+`GET /v1/accounting/operations/{job_id}` shows the job `cancelled` with
+`error.reason` `mapping_changed`. No webhook fires for a cancelled job, so
+only the 409 and the GET carry the reason.
+
+- **Writes in flight.** While a payment or prepayment write on the connection
+  may have reached the provider and is not settled, the credits it could hold
+  are listed with `usable: false` and `unusable_reason` `pending_change`, and
+  their bind is refused with `pending_change`. A write with no provider id yet
+  could hold any credit, so it holds every credit of the connection until it
+  settles (one in doubt until it is reconciled). A write that failed holds
+  nothing, unless recovery may still treat it as sent: a QuickBooks write that
+  failed within a minute of its first call (a retry re-sends it with the same
+  request id), or one refused for an expanded case. Retry later.
+- **No create.** `prepayment.create` under a bound ERP id is refused with
+  `409 accounting.document_exists` before anything is sent; a create admitted
+  before the bind fails without writing.
+
+**Which credits the bind finds.** Only two credit types: QuickBooks
+unapplied payments (a Payment with an unapplied amount) and Xero
+overpayments (a customer overpayment with remaining credit). Other credits
+are not listed and cannot be bound:
+
+- **Xero prepayments** (the Xero "prepayment" document). A Xero prepayment
+  can carry tax lines, so allocating one to an invoice could record the tax
+  twice. Allocate them in Xero itself.
+- **QuickBooks credit memos.** Not covered by this bind yet.
 
 ### Reversing payments and invoices
 

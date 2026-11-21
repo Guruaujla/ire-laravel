@@ -130,7 +130,7 @@ with `erp_created_at` added under the same idempotency key (or a new one).
 | `accounting.prepayment.create` | ERP prepayment (top-up) id | `prepayment` {date, amount, currency, customer, deposit_account?, payment_method?, reference?, private_note?} (see [Retainers and wallets](#retainers-and-wallets)) |
 | `accounting.prepayment.apply` | ERP application id | `prepayment.erp_id`, `invoice.erp_id`, `application` {amount, date?} |
 | `accounting.prepayment.unapply` | ERP application id | `unapply_id` |
-| `accounting.prepayment.refund` | ERP refund id | `prepayment.erp_id`, `refund` {date, amount, refund_account, reference?} |
+| `accounting.prepayment.refund` | ERP refund id (on QuickBooks, not containing `#link#`) | `prepayment.erp_id`, `refund` {date, amount, refund_account, reference?} |
 | `accounting.prepayment.void` | ERP prepayment id | `void_id` (QuickBooks only) |
 
 Rules that apply to all of them:
@@ -153,12 +153,13 @@ Rules that apply to all of them:
 ### Retainers and wallets
 
 **Rolling out.** The `accounting.prepayment.*` operations are in the contract
-and the SDKs. `prepayment.create`, `prepayment.apply` and `prepayment.unapply`
-are built for QuickBooks and Xero and stay disabled until each is qualified
+and the SDKs. `prepayment.create`, `prepayment.apply`, `prepayment.unapply`
+and `prepayment.refund` are built for QuickBooks and Xero, and
+`prepayment.void` for QuickBooks; each stays disabled until it is qualified
 and enabled for your app (`422 accounting.operation_disabled` until then).
-`prepayment.refund` and `prepayment.void` answer `422
-accounting.capability_unsupported` with `reason` `not_offered_yet` until their
-provider writes ship. `GET .../capabilities` shows what is available. Until
+Xero `prepayment.void` answers `422 accounting.capability_unsupported` with
+`reason` `provider_unsupported` and `alternative` `accounting.prepayment.refund`.
+`GET .../capabilities` shows what is available. Until
 then, keep wallet top-ups in your ERP and sync them later (their dates are
 kept). Do not post them as income.
 
@@ -230,6 +231,40 @@ recorded on the real invoice; applying the prepayment settles it.
   Xero's AllocationID for Xero. `GET .../documents/prepayment/{erp_id}`
   refreshes a prepayment from either provider; its `balance` is the credit not
   yet applied.
+- **Refund.** `refund` returns part or all of the remaining credit as cash.
+  The amount is at most the prepayment's remaining credit, and the refund
+  date must be after the provider's closing date; both are the provider's own
+  limits, checked before anything is written. QuickBooks records it in two
+  writes: a cheque from `refund_account`, then the cheque linked to the
+  prepayment. If the cheque was written but the link was not, the refund ends
+  `accounting.refund_incomplete` with `candidate_provider_id` naming the
+  cheque: fix the cause, then resume with the same `erp_id`, a new
+  idempotency key and the same body. Only the link is sent; the cheque is
+  never written twice. A link QuickBooks refused after it was sent is never
+  re-sent under the same attempt: the resume sends a fresh one. Until it
+  completes, a refund whose cheque exists blocks on that prepayment any
+  `apply` that would write (an `apply` QuickBooks had already made by itself
+  still records), any other `refund`, and `void`. `unapply` stays available,
+  so applied credit can still be freed. A refund result has `document_type` `refund`,
+  `provider_id` the cheque, `prepayment` (`erp_id`, `provider_id`), and the
+  prepayment's `remaining`, `applications` and `refunds` (`provider_id`,
+  `amount`) after it. A prepayment create result lists `refunds` too when
+  the prepayment holds any (a create replayed after a refund), and on
+  QuickBooks carries `status` `voided` with `total_amount` `0.00` once the
+  prepayment was voided.
+  Xero records the refund in one write: a refund payment against the
+  overpayment from `refund_account`, and the result's `provider_id` is that
+  payment's PaymentID. Only one refund per prepayment runs at a time, and
+  none while an `apply` or `unapply` of it is pending. A Xero refund that may
+  have reached Xero is never sent again: it ends `accounting.write_uncertain`
+  for an operator.
+- **Void.** `void` drops the prepayment to zero. QuickBooks would silently
+  reopen any invoice or cheque linked to it, so a prepayment with any linked
+  line (an application, including one QuickBooks applied by itself, or a
+  refund) is refused with `accounting.unsupported_change`: unapply or refund
+  first. `void_id` names one void; a void refused for good can be retried
+  under a new `void_id`. The result has `document_type` `prepayment` and
+  `status` `voided`.
 - **Application ids are never reused.** An application id names one
   application for good. To apply again after an `unapply`, send a new
   application id; an `unapply` refused for good can be retried under a new
@@ -242,10 +277,10 @@ recorded on the real invoice; applying the prepayment settles it.
 
 A customer's credit the accountant entered in QuickBooks or Xero by hand (an
 opening balance from before the ERP) can be bound to an ERP prepayment id.
-After that, `prepayment.apply` and `prepayment.unapply` work on it as on a
-credit `prepayment.create` wrote. `prepayment.refund` and `prepayment.void`
-are not offered yet, for a bound credit or any other. Binding reads the
-provider only and writes nothing there.
+After that, `prepayment.apply`, `prepayment.unapply`, `prepayment.refund`
+and `prepayment.void` work on it as on a credit `prepayment.create` wrote,
+within what the provider allows (Xero has no prepayment void). Binding reads
+the provider only and writes nothing there.
 
 1. Bind the customer first (`records/customer`).
 2. `GET …/records/prepayment?tenant_id=…&customer=<erp customer id>` lists
@@ -277,11 +312,12 @@ credit, so the runtime cannot verify it is CAD; listed with `currency` null), `b
 `bound_provider_ref`), `has_applications`, `create_failed` (this ERP id's
 own `prepayment.create` failed: bind the credit under a new erp_id), or
 `pending_change` (with `accounting.provider_unavailable`). A bound ERP id can
-be re-bound to another credit until the runtime has applied or unapplied it;
-after that the bind is refused with `has_applications`. While an apply or
-unapply of the ERP id is queued or running, a re-bind is refused with
-`pending_change`. An apply accepted before a re-bind but not yet queued
-is cancelled instead and answered `409 accounting.document_unlinked` with
+be re-bound to another credit until the runtime has applied, unapplied,
+refunded or voided it; after that the bind is refused with
+`has_applications`. While an apply, unapply, refund or void of the ERP id is
+queued or running, a re-bind is refused with `pending_change`. An apply,
+refund or void accepted before a re-bind but not yet queued is cancelled
+instead and answered `409 accounting.document_unlinked` with
 `reason` `mapping_changed`; nothing is sent. Resend it under a new
 `idempotency_key`. The 409 carries the cancelled job's `job_id` and
 `polling_url`. The same request again answers the same 409, and
@@ -914,6 +950,8 @@ invoices; void the invoice instead) and answers the same.
   see [Retainers and wallets](#retainers-and-wallets))
 - `accounting.prepayment.apply` → `xero.prepayment.allocate`
 - `accounting.prepayment.unapply` → `xero.prepayment.allocation.delete`
+- `accounting.prepayment.refund` → `xero.prepayment.refund` (a refund
+  payment against the overpayment)
 
 The native Xero invoice, payment, credit note, refund and prepayment
 operations are reachable only through this API: `POST /v1/operations/execute`
@@ -1000,8 +1038,8 @@ the PHP SDK and Laravel package (1.3.1 and later), never on the message.
 | `accounting.reconnect_required` (409) | The connection's grant lacks a scope this operation needs: it was consented before the operation needed it (Xero `accounting.prepayment.create` needs `accounting.banktransactions`). `missing_scopes` lists them, space-separated. Nothing was sent. | Ask the customer to reconnect the connection, then resend the same request unchanged. | `fix_setup` |
 | `accounting.idempotency_conflict` / `idempotency_key_conflict` (409) | Same key, different request, or the connection now points at another company. | Stop. Resend the original request unchanged; never mint a new key to get past it. | `stop_and_reconcile` |
 | `accounting.operation_in_progress` (409) | A customer or item write for this ERP id (a QuickBooks customer or item write that QuickBooks refused with a validation error frees the ERP id, so a corrected resend under a new key is accepted), or (Xero) another update or void, or another credit memo, credit application or refund, of this invoice, or (QuickBooks) a void or delete of this invoice or another adjustment of it, or (Xero) a resume of a refund whose job is still running, or a void, delete or update of this payment (for a refund: of the payment it returns), or (QuickBooks) another apply or unapply of this prepayment, is still pending at the provider (a prepayment change QuickBooks answered in another state waits for operator reconciliation). | Poll it to completion, then resend the same request. | `retry_same_request` |
-| `accounting.write_uncertain` (409, job error) | A customer, item or (Xero) invoice, payment, credit memo, credit application or refund credit note write may have reached the provider but was not confirmed, or the invoice the provider holds differs from what was sent. With `provider_detail` `recipe.external_id_map_not_linked`, the provider call ran but the runtime could not record the link to the new record; `message` says so. The runtime never re-sends it. A customer or item ERP id answers `accounting.operation_in_progress` until an operator reconciles it; an invoice stays with its reservation for the operator. | Do not resend, and do not resend the invoice under a new key. Check the document in the provider and ask the operator to reconcile. | `stop_and_reconcile` |
-| `accounting.refund_incomplete` (409, job error) | A Xero refund is two writes: a credit note, then its cash refund. The credit note was written and verified; the cash refund was proved not written. `candidate_provider_id` names the open credit note, and the refund keeps its budget against the invoice and payment. | When the cash refund was refused before it was sent (no step-2 row, or one with no provider-call clock; the message says `was not written`): fix the cause in Xero, then resume with the same `erp_id`, a new key and the same credit-note part (`refund_account` and `reference` may change): only the cash refund is sent. A cause of `xero.period_closed` (a lock date moved after the credit note) keeps the refund's frozen `date`: reopen the period in Xero, then resume. When Xero refused the cash refund after it was sent (the message says `was refused by Xero`), it is never re-sent for that `erp_id` and a resume sends nothing: ask the operator. Or ask the operator to reconcile it. Never resubmit the refund under a new `erp_id`. A refund credit note that did not verify answers `accounting.write_uncertain` instead, and is resumed only after the operator reconciles it. | `stop_and_reconcile` |
+| `accounting.write_uncertain` (409, job error) | A customer, item or (Xero) invoice, payment, credit memo, credit application, refund credit note or prepayment refund write may have reached the provider but was not confirmed, or the invoice the provider holds differs from what was sent. With `provider_detail` `recipe.external_id_map_not_linked`, the provider call ran but the runtime could not record the link to the new record; `message` says so. The runtime never re-sends it. A customer or item ERP id answers `accounting.operation_in_progress` until an operator reconciles it; an invoice stays with its reservation for the operator. | Do not resend, and do not resend the invoice under a new key. Check the document in the provider and ask the operator to reconcile. | `stop_and_reconcile` |
+| `accounting.refund_incomplete` (409, job error) | A QuickBooks prepayment refund is two writes: a cheque, then its link to the prepayment. The cheque was written and verified; the link was not completed. `candidate_provider_id` names the cheque. Or: a Xero refund is two writes: a credit note, then its cash refund. The credit note was written and verified; the cash refund was proved not written. `candidate_provider_id` names the open credit note, and the refund keeps its budget against the invoice and payment. | When the cash refund was refused before it was sent (no step-2 row, or one with no provider-call clock; the message says `was not written`): fix the cause in Xero, then resume with the same `erp_id`, a new key and the same credit-note part (`refund_account` and `reference` may change): only the cash refund is sent. A cause of `xero.period_closed` (a lock date moved after the credit note) keeps the refund's frozen `date`: reopen the period in Xero, then resume. When Xero refused the cash refund after it was sent (the message says `was refused by Xero`), it is never re-sent for that `erp_id` and a resume sends nothing: ask the operator. Or ask the operator to reconcile it. Never resubmit the refund under a new `erp_id`. A refund credit note that did not verify answers `accounting.write_uncertain` instead, and is resumed only after the operator reconciles it. For a QuickBooks prepayment refund: fix the cause in QuickBooks (an open closing date, enough remaining credit), then resume with the same `erp_id`, a new key and the same body; only the link is sent, under a fresh attempt. | `stop_and_reconcile` |
 | `accounting.link_conflict` (409) | The invoice is linked with a different line map, or its provider invoice is linked to another ERP id. | Send the recorded line map, or ask support to correct it. | `stop_and_reconcile` |
 | `accounting.provider_unavailable` (503) | Provider not enabled for the app, or a provider read was not confirmed. A refused bind may say why in `reason`: `pending_change` or `connection_changed`. | Retry the same request later; escalate if it persists. | `retry_same_request` |
 | `accounting.rate_limited` (429) | Provider or app quota exhausted. | Wait for `Retry-After`, then resend the same request. | `retry_same_request` |

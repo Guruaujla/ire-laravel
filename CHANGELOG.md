@@ -4,6 +4,11 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+- `docs/accounting-operations.md`: a QuickBooks `accounting.prepayment.refund`
+  `erp_id` cannot contain `#link#`.
+- `docs/accounting-operations.md`: a prepayment create result lists
+  `refunds` when the prepayment holds any, and a QuickBooks one carries
+  `status` `voided` with `total_amount` `0.00` once it was voided.
 - `docs/accounting-operations.md` and `docs/accounting-erp-screens.md` cover
   binding a credit entered in QuickBooks or Xero (an opening balance) to an
   ERP prepayment id with `accounting()->listRecords(..., 'prepayment', customer: ...)`
@@ -28,9 +33,18 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
   per-provider `updatable_fields`, `meetings.update_in_progress`,
   `meetings.update_uncertain` and Teams time semantics.
 
+- `docs/accounting-operations.md` documents the Xero prepayment refund (a
+  refund payment against the overpayment; built, disabled until qualified).
+  Xero prepayment void stays unsupported, with `alternative`
+  `accounting.prepayment.refund`.
+
 - `docs/accounting-operations.md` documents Xero prepayment create, apply and
   unapply (built, disabled until qualified), the Xero application date and
   the prepayment document refresh.
+
+- `docs/accounting-operations.md` documents QuickBooks prepayment refund and
+  void (built, disabled until qualified), the `refunds` result field, and how
+  to resume a refund that ended `accounting.refund_incomplete`.
 
 - `docs/accounting-operations.md` documents QuickBooks prepayment apply and
   unapply (built, disabled until qualified) and recommends turning off

@@ -324,6 +324,46 @@
         }
       }
     },
+    "quickbooks.prepayment.refund": {
+      "summary": "Refund part or all of a runtime prepayment's remaining credit as cash: a Check to the customer from the bank account, then the Check linked to the prepayment so its credit drops by the amount. The amount is at most the prepayment's remaining credit (QuickBooks' own limit, checked before the Check is written). internal_object_id is the refund's own id. A refund whose Check exists but whose link did not complete reports accounting.refund_incomplete; resend it with the same refund id and a new idempotency key to resume.",
+      "request": {
+        "tenant_id": "tenant_example",
+        "provider_key": "quickbooks",
+        "connection_id": "conn_example",
+        "recipe_key": "erp.quickbooks.prepayment.refunded",
+        "recipe_version": 1,
+        "trigger_type": "erp.prepayment.refunded",
+        "object_type": "prepayment_refund",
+        "internal_object_id": "wallet-cashout-5001",
+        "idempotency_key": "prepayment-refund:wallet-cashout-5001:v1",
+        "payload": {
+          "provider_account_id": "1234567890",
+          "prepayment_id": "301",
+          "amount": "25.00",
+          "date": "2026-11-19",
+          "bank_account_id": "35",
+          "reference": "WALLET-5001"
+        }
+      }
+    },
+    "quickbooks.prepayment.void": {
+      "summary": "Void a runtime prepayment that holds no application or refund: its amount drops to zero. QuickBooks would silently reopen any linked invoice or Check, so a prepayment with any linked line is refused; unapply or refund first. internal_object_id is this void's own id.",
+      "request": {
+        "tenant_id": "tenant_example",
+        "provider_key": "quickbooks",
+        "connection_id": "conn_example",
+        "recipe_key": "erp.quickbooks.prepayment.voided",
+        "recipe_version": 1,
+        "trigger_type": "erp.prepayment.voided",
+        "object_type": "prepayment_void",
+        "internal_object_id": "wallet-void-6001",
+        "idempotency_key": "prepayment-void:wallet-void-6001:v1",
+        "payload": {
+          "provider_account_id": "1234567890",
+          "prepayment_id": "301"
+        }
+      }
+    },
     "quickbooks.payment.void": {
       "summary": "Void one runtime Payment at the SyncToken the ERP last saw (sparse update, include=void). A changed SyncToken, a payment over several invoices or one named by a runtime refund is refused; never refetch and retry automatically.",
       "request": {

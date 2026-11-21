@@ -1009,7 +1009,7 @@ now:
 
 - Xero webhooks for invoices and credit notes. The runtime re-reads each
   document by id before it sends an event.
-- An hourly reconcile per connection that lists invoices, payments and credit
+- A reconcile every 3 hours per connection that lists invoices, payments and credit
   notes changed since its last run, for changes no webhook reported. Its first
   run looks back to the oldest document the runtime wrote, at most 7 days.
 

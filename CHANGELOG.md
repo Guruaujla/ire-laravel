@@ -4,6 +4,14 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+- `docs/accounting-operations.md` and `docs/quickbooks-operations.md` cover
+  standalone credit memos: `accounting.credit_memo.create` without
+  `original_invoice` (customer credit with no invoice behind it), applied
+  with `accounting.credit_memo.apply` to any invoice of the same customer.
+- `docs/accounting-operations.md`: a standalone QuickBooks credit memo
+  QuickBooks applies by itself ("Automatically apply credits") is reported,
+  with the capability feature `credit_memo.auto_apply_credit`; a standalone
+  credit that fails its read-back ends `accounting.write_uncertain`.
 - `docs/accounting-operations.md`: a QuickBooks `accounting.prepayment.refund`
   `erp_id` cannot contain `#link#`.
 - `docs/accounting-operations.md`: a prepayment create result lists

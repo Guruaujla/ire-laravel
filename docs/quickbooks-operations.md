@@ -73,6 +73,7 @@ Every operation is a `POST /v1/operations/execute` with this envelope:
 | `quickbooks.payment.update` | `erp.quickbooks.payment.updated` | 1 | `erp.payment.updated` | `payment_update` |
 | `quickbooks.refund.create` | `erp.quickbooks.refund.created` | 3 | `erp.refund.created` | `refund_receipt` |
 | `quickbooks.credit_memo.create` | `erp.quickbooks.credit_memo.created` | 1 | `erp.credit_memo.created` | `credit_memo` |
+| `quickbooks.credit_memo.create_standalone` | `erp.quickbooks.credit_memo.standalone_created` | 1 | `erp.credit_memo.created` | `standalone_credit_memo` |
 | `quickbooks.credit_memo.apply` | `erp.quickbooks.credit_memo.applied` | 1 | `erp.credit_memo.applied` | `credit_application` |
 | `quickbooks.customer.upsert` | `erp.quickbooks.customer.sync` | 1 | `erp.customer.sync` | `master_customer_command` |
 | `quickbooks.item.upsert` | `erp.quickbooks.item.sync` | 1 | `erp.item.sync` | `master_item_command` |
@@ -200,6 +201,15 @@ Create uses the same shape as Refund under `credit_memo`, without the account,
 method and `original_payment`. Apply sends `credit_application` with
 `TotalAmt: 0` and exactly two equal lines: one linked to the original Invoice
 and one to the CreditMemo.
+
+A standalone credit memo (`quickbooks.credit_memo.create_standalone`, customer
+credit with no original Invoice) sends `credit_memo` (CustomerRef, DocNumber,
+TxnDate?, PrivateNote?, `GlobalTaxCalculation: TaxExcluded` and sales lines on
+existing Item and TaxCode references), `tax_declarations`,
+`adjustment_verification`, `source_credit_id` (equal to
+`internal_object_id`) and `provider_account_id`. It ships disabled. Its apply
+is the same `quickbooks.credit_memo.apply`, naming any Invoice of the same
+customer in `original_invoice`.
 
 ### Customer and Item upsert
 

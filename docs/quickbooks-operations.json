@@ -614,6 +614,67 @@
         }
       }
     },
+    "quickbooks.credit_memo.create_standalone": {
+      "summary": "Create customer credit with no original Invoice (goodwill or wallet credit), later applied with quickbooks.credit_memo.apply.",
+      "request": {
+        "tenant_id": "tenant_example",
+        "provider_key": "quickbooks",
+        "connection_id": "conn_example",
+        "recipe_key": "erp.quickbooks.credit_memo.standalone_created",
+        "recipe_version": 1,
+        "trigger_type": "erp.credit_memo.created",
+        "object_type": "standalone_credit_memo",
+        "internal_object_id": "GOODWILL-001",
+        "idempotency_key": "erp_credit_GOODWILL-001",
+        "payload": {
+          "credit_memo": {
+            "DocNumber": "GOODWILL-001",
+            "CustomerRef": {
+              "value": "7"
+            },
+            "GlobalTaxCalculation": "TaxExcluded",
+            "Line": [
+              {
+                "Amount": "10.00",
+                "DetailType": "SalesItemLineDetail",
+                "SalesItemLineDetail": {
+                  "ItemRef": {
+                    "value": "12"
+                  },
+                  "TaxCodeRef": {
+                    "value": "3"
+                  },
+                  "Qty": "1",
+                  "UnitPrice": "10.00"
+                }
+              }
+            ]
+          },
+          "tax_declarations": [
+            {
+              "line_index": 0,
+              "treatment": "taxable"
+            }
+          ],
+          "adjustment_verification": {
+            "currency": "CAD",
+            "net_amount": "10.00",
+            "total_tax": "1.00",
+            "total_amount": "11.00",
+            "tax_lines": [
+              {
+                "tax_rate_ref": "44",
+                "tax_percent": "10",
+                "net_amount_taxable": "10.00",
+                "amount": "1.00"
+              }
+            ]
+          },
+          "source_credit_id": "GOODWILL-001",
+          "provider_account_id": "1234567890"
+        }
+      }
+    },
     "quickbooks.credit_memo.apply": {
       "summary": "Apply an existing CreditMemo to the original Invoice as a zero-cash Payment with an equal Invoice/CreditMemo pair.",
       "request": {

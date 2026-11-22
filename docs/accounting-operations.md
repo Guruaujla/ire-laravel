@@ -125,7 +125,7 @@ with `erp_created_at` added under the same idempotency key (or a new one).
 | `accounting.payment.delete` | ERP payment id | `delete_id`, `payment.expected_revision` |
 | `accounting.payment.update` | ERP payment id | `change_id`, `payment.expected_revision`, and any of `payment.amount`, `.date`, `.payment_method`, `.deposit_account`, `.reference` |
 | `accounting.refund.create` | ERP refund id | `refund` {number, date, lines with `original_erp_line_id`, payment_method?, refund_account}, `expected_totals`, `original_invoice` {erp_id, before_totals}, `original_payment.erp_id` |
-| `accounting.credit_memo.create` | ERP credit memo id | `credit_memo` {number, date, lines with `original_erp_line_id`}, `expected_totals`, `original_invoice` {erp_id, before_totals} |
+| `accounting.credit_memo.create` | ERP credit memo id | `credit_memo` {number, date, lines with `original_erp_line_id`}, `expected_totals`, `original_invoice` {erp_id, before_totals}; or, for a standalone credit, no `original_invoice` and no `original_erp_line_id` (see [Standalone credit memos](#standalone-credit-memos)) |
 | `accounting.credit_memo.apply` | ERP application id | `application` {date, amount, currency, customer}, `credit_memo.erp_id`, `invoice` {erp_id, before_totals} |
 | `accounting.prepayment.create` | ERP prepayment (top-up) id | `prepayment` {date, amount, currency, customer, deposit_account?, payment_method?, reference?, private_note?} (see [Retainers and wallets](#retainers-and-wallets)) |
 | `accounting.prepayment.apply` | ERP application id | `prepayment.erp_id`, `invoice.erp_id`, `application` {amount, date?} |
@@ -347,6 +347,82 @@ are not listed and cannot be bound:
   can carry tax lines, so allocating one to an invoice could record the tax
   twice. Allocate them in Xero itself.
 - **QuickBooks credit memos.** Not covered by this bind yet.
+
+### Standalone credit memos
+
+A credit memo does not have to reverse an invoice. Leave out
+`original_invoice`, and leave `original_erp_line_id` off every line, to give
+a customer credit with no money moving and no invoice behind it: a goodwill
+credit, or wallet credit for a retainer. Each line names a mapped item and
+tax code, as on an invoice. The customer then draws on it with
+`accounting.credit_memo.apply` against any open invoice of the same customer;
+apply it in several parts, across invoices, until the credit is used.
+
+```json
+{ "operation": "accounting.credit_memo.create", "erp_id": "cm_2001",
+  "idempotency_key": "cm_2001-create",
+  "payload": {
+    "credit_memo": { "number": "CM-2001", "date": "2026-11-21",
+      "currency": "CAD", "customer": { "erp_id": "cus_17" },
+      "lines": [ { "erp_line_id": "l1", "item": { "erp_id": "svc_goodwill" },
+        "description": "Goodwill credit", "quantity": "1",
+        "unit_price": "50.00", "amount": "50.00", "tax_code": "HST_ON" } ] },
+    "expected_totals": { "net_amount": "50.00", "total_tax": "6.50",
+      "total_amount": "56.50" } } }
+```
+
+- Send `original_erp_line_id` on every line with `original_invoice`, and on
+  none without it; a mix is `400 accounting.invalid_input`.
+- The amount must be positive, the currency CAD (the home currency), and
+  every tax code mapped (`409 accounting.mapping_missing` otherwise).
+- One `erp_id` is one credit: an id already sent as a credit against an
+  invoice cannot be sent again as a standalone credit, nor the reverse
+  (`409 accounting.document_exists`). The check runs again just before the
+  write is sent, one write at a time per connection, so two requests that
+  race under one id never both create a credit: the later one fails with
+  `accounting.document_exists` and nothing is sent.
+- QuickBooks writes a CreditMemo
+  (`quickbooks.credit_memo.create_standalone`); Xero writes an AUTHORISED
+  `ACCRECCREDIT` credit note (`xero.credit_note.create_standalone`). Both are
+  read back and verified before the result is published, and both **ship
+  disabled**: until enabled for your app the request is refused with `422
+  accounting.operation_disabled`. A credit memo with `original_invoice` is
+  not affected. `features` reports `credit_memo.standalone`.
+- The result is the credit memo's: `provider_id`, `total_amount` and
+  `balance` (the credit not yet applied).
+- `accounting.credit_memo.apply` on a standalone credit must name an
+  invoice of the credit's customer (`400 accounting.invalid_input`
+  otherwise). The amount may not exceed the credit left after every earlier
+  application, on any invoice (`accounting.amount_exceeded`).
+- **QuickBooks "Automatically apply credits".** A standalone credit memo is
+  open customer credit. If your QuickBooks shows this setting (Intuit offers
+  it in US companies) and it is on, QuickBooks may apply the credit to the
+  customer's invoices by itself. The runtime allows this and reports it:
+  when a read-back finds less credit left than was written, or an `apply`
+  finds QuickBooks' own application of the credit on the invoice, it
+  records `accounting.credit_memo.auto_apply_detected`, with the amounts,
+  in its logs and audit trail. An `apply` that QuickBooks already made by itself, to
+  that invoice for that amount, completes with no second write; its
+  `provider_id` is the QuickBooks payment that holds the application. Any
+  other `apply` is capped by the credit QuickBooks has left
+  (`accounting.amount_exceeded`). Whenever the credit is partly applied,
+  an `apply` checks the invoice's payments not made through this API
+  before it writes, whatever earlier applies did. If the invoice has more
+  of them than one `apply` checks (three), the `apply` is refused with
+  `accounting.revision_conflict` and nothing is written. Resending does not
+  help while the invoice has those payments: make that application in
+  QuickBooks directly. If an earlier attempt's answer was lost and the
+  retry cannot check them all, the `apply` ends `accounting.write_uncertain`
+  instead: the earlier attempt may have landed, so do not resend or apply it
+  by hand; the operator reconciles it. If your system decides which invoices a
+  credit pays, turn the setting off in QuickBooks. The capability feature
+  `credit_memo.auto_apply_credit` says the connection reports these
+  automatic applications; Xero never applies a credit note by itself.
+- If the credit is written but its read-back does not match what was sent,
+  or its `erp_id` is already indexed to another document, the job fails with
+  `accounting.write_uncertain` and is not sent again: the credit exists in
+  the provider but is not published, and cannot be applied until support
+  reconciles it against the provider's record.
 
 ### Reversing payments and invoices
 
@@ -580,7 +656,10 @@ action from it; never branch on `provider_key`.
   remove or re-item lines), `invoice.update_amounts_when_paid`,
   `invoice.lower_below_paid`, `payment.multi_invoice`,
   `payment.deposit_account_optional`, `payment.payment_method_optional`,
-  `refund.payment_method_optional`. New ones may be added. On QuickBooks,
+  `refund.payment_method_optional`, `credit_memo.standalone` (a credit memo
+  with no `original_invoice`), `credit_memo.auto_apply_credit` (the
+  connection reports credit the provider applied by itself). New ones may be
+  added. On QuickBooks,
   `invoice.lower_below_paid` is supported once that case is qualified for
   your app (see [Updating a paid invoice](#updating-a-paid-invoice)).
 - `reason` when not available: `provider_unsupported` (the provider has no
@@ -943,7 +1022,9 @@ invoices; void the invoice instead) and answers the same.
   it, or remove it from the batch, in Xero first. The lock date is checked
   against the payment's own date. A delete whose outcome is uncertain is never
   re-sent; only a read showing the payment deleted completes it.
-- `accounting.credit_memo.create` → `xero.credit_note.create`
+- `accounting.credit_memo.create` → `xero.credit_note.create`, or
+  `xero.credit_note.create_standalone` without `original_invoice` (see
+  [Standalone credit memos](#standalone-credit-memos))
 - `accounting.credit_memo.apply` → `xero.credit_note.allocate`
 - `accounting.refund.create` → `xero.refund.create`
 - `accounting.prepayment.create` → `xero.prepayment.create` (an overpayment;

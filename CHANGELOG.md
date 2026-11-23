@@ -2,7 +2,7 @@
 
 Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
-## Unreleased
+## 1.14.0 (2026-11-23)
 
 - `IntegrationRuntime::meetings()->list()` and `->findByExternalRef()` (PHP
   SDK): page a connection's meetings, or find the one for your record.

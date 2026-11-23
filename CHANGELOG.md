@@ -4,28 +4,51 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+- `IntegrationRuntime::meetings()->list()` and `->findByExternalRef()` (PHP
+  SDK): page a connection's meetings, or find the one for your record.
+  `decision()` on a runtime problem now knows the `meetings.*` codes.
+  `docs/meetings.md` covers listing meetings, `operations_enabled`, end
+  warnings, booked times on Google Meet and late recordings.
+
 - `docs/accounting-operations.md` and `docs/quickbooks-operations.md` cover
   standalone credit memos: `accounting.credit_memo.create` without
   `original_invoice` (customer credit with no invoice behind it), applied
   with `accounting.credit_memo.apply` to any invoice of the same customer.
+
 - `docs/accounting-operations.md`: a standalone QuickBooks credit memo
   QuickBooks applies by itself ("Automatically apply credits") is reported,
   with the capability feature `credit_memo.auto_apply_credit`; a standalone
   credit that fails its read-back ends `accounting.write_uncertain`.
+
 - `docs/accounting-operations.md`: a QuickBooks `accounting.prepayment.refund`
   `erp_id` cannot contain `#link#`.
+
 - `docs/accounting-operations.md`: a prepayment create result lists
   `refunds` when the prepayment holds any, and a QuickBooks one carries
   `status` `voided` with `total_amount` `0.00` once it was voided.
+
 - `docs/accounting-operations.md` and `docs/accounting-erp-screens.md` cover
   binding a credit entered in QuickBooks or Xero (an opening balance) to an
   ERP prepayment id with `accounting()->listRecords(..., 'prepayment', customer: ...)`
   and `bindRecords(..., 'prepayment', ...)`.
+
+- `docs/accounting-operations.md` documents the Xero prepayment refund (a
+  refund payment against the overpayment; built, disabled until qualified).
+  Xero prepayment void stays unsupported, with `alternative`
+  `accounting.prepayment.refund`.
+
+- `docs/accounting-operations.md` documents QuickBooks prepayment refund and
+  void (built, disabled until qualified), the `refunds` result field, and how
+  to resume a refund that ended `accounting.refund_incomplete`.
+
+## 1.13.0 (2026-11-20)
+
 - New event `MeetingArtifactsReady`, fired for a verified `meeting.artifacts_ready`
   delivery (opt-in: list the event on the webhook): `tenantId`, `connectionId`,
   `meetingRef`, `externalRef`, `providerKey`, `stage` (`available` or `final`),
   `status`, `reason`, `final`, `recordings`, `transcripts`. See
   `docs/webhooks.md` "meeting.artifacts_ready".
+
 - `docs/accounting-operations.md` documents the Xero connection scopes
   (`accounting.banktransactions` added for prepayments), the new
   `accounting.reconnect_required` (409, `decision()` `fix_setup`) and
@@ -37,22 +60,15 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
   (from the PHP SDK): a meeting's recording and transcript links after it.
   See `docs/meetings.md` "After the meeting".
 
-- `docs/meetings.md` covers updating a meeting (`meetings()->update(...)`),
-  per-provider `updatable_fields`, `meetings.update_in_progress`,
-  `meetings.update_uncertain` and Teams time semantics.
-
-- `docs/accounting-operations.md` documents the Xero prepayment refund (a
-  refund payment against the overpayment; built, disabled until qualified).
-  Xero prepayment void stays unsupported, with `alternative`
-  `accounting.prepayment.refund`.
-
 - `docs/accounting-operations.md` documents Xero prepayment create, apply and
   unapply (built, disabled until qualified), the Xero application date and
   the prepayment document refresh.
 
-- `docs/accounting-operations.md` documents QuickBooks prepayment refund and
-  void (built, disabled until qualified), the `refunds` result field, and how
-  to resume a refund that ended `accounting.refund_incomplete`.
+## 1.12.0 (2026-11-20)
+
+- `docs/meetings.md` covers updating a meeting (`meetings()->update(...)`),
+  per-provider `updatable_fields`, `meetings.update_in_progress`,
+  `meetings.update_uncertain` and Teams time semantics.
 
 - `docs/accounting-operations.md` documents QuickBooks prepayment apply and
   unapply (built, disabled until qualified) and recommends turning off
@@ -66,8 +82,11 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 - `IntegrationRuntime::meetings()` returns the SDK's `Meetings` client
   (`/v1/meetings/*`): create, end and read video meetings with the same code
   for every provider. Needs `ezee/integration-runtime-sdk` with `Meetings`.
+
 - Docs: new `docs/meetings.md` (Meetings API), including the Google Meet
   and Microsoft Teams provider sections and the operation `error.code` table.
+
+## 1.11.0 (2026-11-19)
 
 - `IntegrationRuntime::accounting()` create helpers accept `$erpCreatedAt`
   and the SDK's `OutboxDecision` is available (needs
@@ -78,9 +97,12 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
   (`GET /v1/providers`): the providers your app can connect, by category.
   Needs `ezee/integration-runtime-sdk` with `Providers`.
 
+## 1.10.0 (2026-11-18)
+
 - `IntegrationRuntime::activity()` returns the SDK's `Activity` client for the
   tenant activity log (`GET /v1/activity`). Needs `ezee/integration-runtime-sdk`
   with `Activity`.
+
 - Docs: `accounting-erp-screens.md` has a new "Integration activity log"
   screen.
 

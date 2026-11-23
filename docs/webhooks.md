@@ -428,10 +428,14 @@ is first checked gets only `final`. The event id is
 
 - **Links only.** Who can open a `view_url` follows the organizer's own
   sharing rules at the provider. See [Meetings: After the meeting](meetings.md#after-the-meeting).
-- **No polling needed.** The runtime checks meetings in the background: ended
-  meetings, and active ones whose scheduled end has passed, for 24 hours (5,
-  10, 20 and 40 minutes apart, then hourly). An artifacts read you make
-  yourself can also send the event. After 24 hours only your own reads check.
+- **No polling needed.** The runtime checks meetings in the background for
+  24 hours: ended meetings from their end, and meetings never ended from their
+  scheduled end (the `start`/`end` you sent on create, kept even on Google
+  Meet, which stores no time). Checks are 5, 10, 20, 40 and 60 minutes apart,
+  then 2, 4 and 8 hours. An artifacts read you make yourself can also send the
+  event. After 24 hours only your own reads check. Send `start` and `end` for
+  a meeting booked ahead, or end it through the API, so it is checked after it
+  is held.
 - **Latency.** Usually within about five minutes of the provider having the
   file, plus delivery time. Google can take hours to process a recording.
 - **Not kept.** An event recorded while no active webhook wants it is not

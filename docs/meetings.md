@@ -11,7 +11,9 @@ details. They never carry provider ids.
 
 > Google Meet and Microsoft Teams are available. A provider's operations are switched on
 > after its staging run; until then `POST /v1/meetings/operations` answers
-> `403 meetings.operation_disabled`.
+> `403 meetings.operation_disabled`. `GET /v1/meetings/providers` lists the
+> operations switched on (`operations_enabled`), and a provider is `enabled`
+> only once `meeting.create` is: show the connect button only then.
 
 ## Steps
 
@@ -28,7 +30,8 @@ details. They never carry provider ids.
 
 To disconnect a meeting connection, send
 `POST /v1/connections/{id}/disconnect` with its `provider_key` and the
-`provider_account_id` from `GET /v1/meetings/providers` (the SDK's
+`provider_account_id` from `GET /v1/meetings/providers` or
+`GET /v1/connections/{id}` (the SDK's
 `Connections::disconnect()` takes it as an argument for meeting connections).
 
 ## Capabilities
@@ -37,7 +40,7 @@ Each provider in `GET /v1/meetings/providers` has:
 
 | Field | Meaning |
 |---|---|
-| `operations` | `meeting.create`, `meeting.update`, `meeting.end` |
+| `operations` | `meeting.create`, `meeting.update`, `meeting.end` (what the provider supports) |
 | `fields_honored` | Which optional details the provider applies (`title`, `start`, `end`, `timezone`, `access`) |
 | `updatable_fields` | Which fields `meeting.update` can change |
 | `access_levels` | Which `access` values it can apply |
@@ -45,9 +48,17 @@ Each provider in `GET /v1/meetings/providers` has:
 | `personal_accounts` | Whether a personal (non-business) account can connect |
 | `artifacts` | What the after-meeting read returns (`recordings`, `transcripts`, `view_links`), or `null` when the provider has none |
 
-A detail the provider cannot apply is refused with `422
-meetings.capability_unsupported` (the problem names the `field`); send only
-what `fields_honored` lists.
+Next to `capabilities`, each provider has `operations_enabled`: the
+operations switched on for your app now. An operation listed in
+`operations` but not in `operations_enabled` answers
+`403 meetings.operation_disabled`. `enabled` is `true` only when the provider
+is set up for your app and `meeting.create` is switched on.
+
+On create, a detail the provider does not store (for example `title` or the
+times on Google Meet) is accepted and listed in `fields_ignored`. Only an
+`access` level outside `access_levels` is refused, with
+`422 meetings.capability_unsupported` (the problem names the `field`). On
+update, a field outside `updatable_fields` is refused the same way.
 
 ## Create a meeting
 
@@ -94,14 +105,23 @@ it is still running: poll `GET /v1/meetings/operations/{job_id}?tenant_id=…`
     "status": "active",
     "join_url": "https://meet.google.com/abc-defg-hij",
     "meeting_code": "abc-defg-hij",
-    "dial_in": [],
-    "fields_applied": ["title"],
-    "fields_ignored": []
-  }
+    "dial_in": null,
+    "fields_applied": ["access"],
+    "fields_ignored": ["title", "start", "end", "timezone"],
+    "scheduled_start": "2026-11-20T15:00:00-05:00",
+    "scheduled_end": "2026-11-20T15:30:00-05:00"
+  },
+  "error": null,
+  "warnings": []
 }
 ```
 
 `fields_ignored` lists details the provider accepted but did not apply.
+`scheduled_start` and `scheduled_end` are the times you sent, kept even when
+the provider stores no time; they tell the runtime when to look for
+recordings. Send `start` and `end` for a meeting booked ahead, on every
+provider. `warnings` lists `access_not_applied` when you asked for an
+`access` level the provider did not apply.
 
 ### Retries and duplicates
 
@@ -114,11 +134,23 @@ it is still running: poll `GET /v1/meetings/operations/{job_id}?tenant_id=…`
 - Native `POST /v1/operations/execute` refuses an `idempotency_key` that
   starts with `meetings:` (`400`); that prefix is reserved for meetings.
 - One meeting per `external_ref` per tenant. A create naming an
-  `external_ref` that already has a meeting (being created, active, ending or
-  ended) returns that meeting's create operation (`existing_meeting: true`)
-  instead of creating another. If the first create has not been admitted yet
-  you get `409 meetings.create_in_progress`; retry later. After a failed
-  create, a new key creates a fresh meeting.
+  `external_ref` that already has a meeting (being created, active or ending)
+  returns that meeting's create operation (`existing_meeting: true`) instead
+  of creating another. If the first create has not been admitted yet you get
+  `409 meetings.create_in_progress`; retry later. After a failed create, a new
+  key creates a fresh meeting.
+- An ended meeting's `external_ref` is used up: a create naming it answers
+  `409 meetings.meeting_ended`. To book the appointment again, create with a
+  new `external_ref` (for example `appointment-42:2`).
+- A create or end whose first call never reached admission (for example it
+  was refused with `operation_disabled`, or your call timed out first) holds
+  the meeting for at most 2 minutes. After that, the next create, end or
+  update may take it over, and retrying the first key answers
+  `409 meetings.request_superseded`: read the meeting, then send again with a
+  new key if it is still needed.
+- If the tenant reconnected another account since a key was first sent,
+  retrying that key answers `409 meetings.account_changed`; send again with a
+  new key.
 
 ## Update a meeting
 
@@ -149,8 +181,12 @@ POST /v1/meetings/operations
   otherwise), from the account that created it
   (`409 meetings.account_changed`).
 - One write at a time per meeting. While an update is in flight, another
-  update or an end gets `409 meetings.update_in_progress`; retry once it
-  finishes. The meeting shows `update_in_progress: true` meanwhile.
+  update gets `409 meetings.update_in_progress`; retry once it finishes. The
+  meeting shows `update_in_progress: true` meanwhile. An end takes priority
+  over an update whose job has not started sending it yet (for example one
+  still queued): that update then fails with `meetings.update_superseded`.
+  An end sent once the update is being sent, or retried, gets
+  `409 meetings.update_in_progress`; retry once it finishes.
 - The answer is the operation status, as for create. Once it finished,
   `update_result` lists what this update changed (`fields_applied`) and what
   the provider did not apply (`fields_ignored`). `meeting` shows the
@@ -183,17 +219,42 @@ POST /v1/meetings/operations
 Only an `active` meeting can be ended (`409 meetings.meeting_not_active`
 otherwise, with `meeting_status`).
 
+Once the end finished, `end_result.link_restricted` says whether the provider
+locked the link. When it did not (Google Meet on an account that cannot
+restrict access), `warnings` lists `link_still_open`: the link still works for
+its previous audience, so tell your user. A Google Meet space that no longer
+exists at Google is treated as ended.
+
 ## Read a meeting
 
-`GET /v1/meetings/connections/{connection_id}/meetings/{meeting_ref}?tenant_id=…`
+`GET /v1/meetings/connections/{id}/meetings/{meeting_ref}?tenant_id=…`
 returns `status` (`creating`, `active`, `ending`, `ended`, `failed`), the join
 link, meeting code and dial-in numbers, the `title`, `start`, `end` and
 `access` as the provider last confirmed them (`null` when it stores none, and
-for meetings created before updates shipped), and `update_in_progress`.
+for meetings created before updates shipped), `scheduled_start` and
+`scheduled_end` (what you sent on create), and `update_in_progress`.
+
+## List meetings
+
+`GET /v1/meetings/connections/{id}/meetings?tenant_id=…` returns the
+connection's meetings, newest first, as stored (no provider call):
+
+| Query | Meaning |
+|---|---|
+| `external_ref` | Only the meeting for this record of yours (find a lost `meeting_ref`) |
+| `status` | Only meetings with this status |
+| `limit` | 1 to 100; default 50 |
+| `cursor` | The previous page's `next_cursor` |
+
+The answer is `{ "meetings": [...], "next_cursor": "…" }`; `next_cursor` is
+`null` on the last page. A meeting still `creating` or `ending` is shown as
+stored; read it by `meeting_ref` to settle it. After a reconnect to another
+account, list `status=active` to find the meetings the old account still
+holds.
 
 ## After the meeting
 
-`GET /v1/meetings/connections/{connection_id}/meetings/{meeting_ref}/artifacts?tenant_id=…`
+`GET /v1/meetings/connections/{id}/meetings/{meeting_ref}/artifacts?tenant_id=…`
 returns the meeting's recording and transcript links and when each call
 started and ended:
 
@@ -221,7 +282,7 @@ started and ended:
 | `status` | Meaning |
 |---|---|
 | `available` | At least one recording or transcript is ready |
-| `pending` | A call is running, a file is still processing, or the meeting ended under an hour ago and a file may still appear. Check again later |
+| `pending` | A call is running, a file is still processing, the meeting has not been ended yet, or it ended under an hour ago and a file may still appear. Check again later |
 | `none` | Nothing was recorded. `reason` is `not_recorded_or_not_permitted` (nobody recorded, or the account cannot record; Google Meet cannot tell which) or `processing_timeout` (a file was still processing 24 hours after the meeting) |
 | `unsupported` | This provider has no recordings or transcripts read (`capabilities.artifacts` is `null`) |
 
@@ -231,8 +292,10 @@ started and ended:
   their Drive: the organizer, the person who recorded and people in their
   organization by default; anyone else sees "request access").
 - A `state` of `processing` has no `view_url` yet.
-- Stop checking once `final` is `true`; a final answer never changes. Until
-  then, check every few minutes. The runtime asks the provider at most once a
+- Stop checking once `final` is `true`. Until then, check every few minutes.
+  A final answer stays final, but a read more than 6 hours after the last one
+  asks the provider again, for 7 days after the meeting: a recording or
+  transcript Google lists late still shows up (no further webhook is sent). The runtime asks the provider at most once a
   minute per meeting and answers from its last read in between.
 - `stale: true` means the provider could not be asked just now (rate limit,
   outage, or the connection is not active) and this is the last answer read.
@@ -248,10 +311,17 @@ started and ended:
 
 Subscribe a webhook to the opt-in event
 [`meeting.artifacts_ready`](webhooks.md#meetingartifacts_ready). The runtime
-checks meetings in the background (ended meetings, and active ones whose
-scheduled end has passed, for 24 hours) and sends at most two events per
-meeting: stage `available` when a file is first ready, and stage `final` when
-the answer stops changing. Each carries the same links as the read above.
+checks meetings in the background for 24 hours: ended meetings from when they
+were ended, and meetings never ended from their scheduled end (else their
+start; the time you sent on create when the provider stores none, else when
+the meeting was created). It sends at most two events per meeting: stage
+`available` when a file is first ready, and stage `final` when the answer
+stops changing. Each carries the same links as the read above.
+
+To be told about a meeting booked ahead, send its `start` and `end` on create
+(Google Meet keeps them for this even though it stores no time), or end it
+through the API when it is over. A meeting with neither is checked only in
+the 24 hours after its create.
 
 ## Google Meet
 
@@ -266,7 +336,14 @@ the answer stops changing. Each carries the same links as the read above.
 
 - A Meet link is not a calendar event: `title`, `start`, `end` and
   `timezone` are accepted and reported in `fields_ignored`. Put the
-  `join_url` on your own appointment or calendar event.
+  `join_url` on your own appointment or calendar event. Send `start` and
+  `end` anyway: the runtime keeps them as `scheduled_start` and
+  `scheduled_end` and checks for recordings after that time, however far
+  ahead it is booked. These hints are set on create only: a Meet update
+  cannot move them. If the appointment moves by more than a few hours and
+  you want the `meeting.artifacts_ready` event, create a new meeting for the
+  new time (and end the old one); you can always read the artifacts on
+  demand.
 - `meeting_code` is the Meet code (`abc-defg-hij`); `dial_in` is `null`.
 - An update can change only `access` (a title or time change is refused,
   since Meet stores none). It is in `fields_applied` only when Google's answer
@@ -277,9 +354,16 @@ the answer stops changing. Each carries the same links as the read above.
   applied; otherwise it is in `fields_ignored`.
 - Ending a meeting ends any call in progress, then sets the space to
   `restricted` so only invited people can join. If Google refuses that change
-  (some accounts cannot restrict access), the meeting still ends and the link
-  stays open to its previous audience. The link itself is never deleted
-  (`link_revocable: false`).
+  (some accounts cannot restrict access), the meeting still ends, the link
+  stays open to its previous audience, and the operation has
+  `end_result.link_restricted: false` and the warning `link_still_open`. The
+  link itself is never deleted (`link_revocable: false`).
+- While the Google app behind the connection is in Google's Testing mode,
+  Google expires the tenant's access after 7 days and the connection moves to
+  `reconnect_required`; the tenant reconnects.
+- A Google Cloud project out of Meet API quota answers like an outage: a
+  create can fail with `meetings.create_uncertain`. Create again with a new
+  key later.
 - The tenant connects a Google account (Workspace or personal) with the
   Meet scope; the runtime only creates, reads and ends spaces it made.
 - Recordings and transcripts exist only when someone pressed Record or
@@ -335,6 +419,42 @@ the answer stops changing. Each carries the same links as the read above.
   confirm fails with `meetings.end_uncertain` (the meeting stays `active`;
   end it again with a new key).
 
+## Help text for your customers
+
+Your customers connect their own Google or Microsoft account, so some
+problems are theirs to fix. These are short answers you can show them.
+
+When a connect fails, the browser returns to your `return_url` with
+`status=failed` and a `reason`:
+
+| `reason` | Tell your customer |
+|---|---|
+| `access_denied` | "You cancelled the connection, or your account administrator blocked it. Try again, or ask your administrator to allow the app." |
+| `effective_scopes_unavailable` | "Google asked which permissions to give and the meeting permission was unticked. Connect again and leave every box ticked." |
+| `refresh_token_required` | "The connection could not be kept signed in. Remove the app under your Google account's third-party access, then connect again." |
+| `principal_mismatch` | "We could not confirm which account signed in. Connect again with the account you want to use." |
+| `account_changed` | "You signed in with a different account than the one connected before. Reconnect with the original account, or disconnect first to switch accounts (meetings made by the old account can no longer be changed here)." |
+| `tenant_inactive`, `connection_changed`, `provider_error` | "Something went wrong while connecting. Try again in a few minutes." |
+
+After connecting:
+
+- **"People can still join after I ended the meeting" (Google Meet).** A
+  Meet link is never deleted. Ending it locks it to invited people, except on
+  accounts that cannot restrict access: then the end operation's `warnings`
+  has `link_still_open`, and the link stays open to its earlier audience.
+- **"I have to reconnect every week" (Google Meet).** The app behind the
+  connection is still in Google's Testing mode, where Google expires access
+  after 7 days. Reconnecting fixes it until Google verifies the app.
+- **"Restricted access is refused" (Google Meet).** Personal Google accounts
+  cannot restrict a meeting to invited people; use a Workspace account, or
+  open or trusted access.
+- **"No recording showed up."** Someone must press Record (or turn on
+  transcripts) during the call, on a plan that allows it. Google can take
+  hours to finish a recording; it shows on a later read.
+- **"I connected a different account and can't change my old meetings."**
+  Meetings belong to the account that created them. Reconnect that account to
+  change or end them.
+
 ## Errors
 
 | Status and code | What to do |
@@ -347,14 +467,18 @@ the answer stops changing. Each carries the same links as the read above.
 | 409 `meetings.idempotency_conflict` | Use a new key for a different request |
 | 409 `meetings.create_in_progress` | Retry later |
 | 409 `meetings.external_ref_conflict` | The `external_ref` belongs to a meeting on another connection |
+| 409 `meetings.meeting_ended` | The `external_ref`'s meeting was ended; create with a new `external_ref` |
+| 409 `meetings.request_superseded` | This create or end was never admitted and another write took the meeting; read it, then send again with a new key if still needed |
 | 404 `meetings.meeting_not_found` | Wrong `meeting_ref` or connection |
 | 409 `meetings.meeting_not_active` | Nothing to update or end |
 | 409 `meetings.update_in_progress` | Another update of this meeting is in flight; retry once it finishes |
 | 409 `meetings.update_superseded` | This update was never sent and another write took the meeting; send it again with a new key |
 | 409 `meetings.account_changed` | The tenant reconnected another account; reconnect the account that created the meeting to update, end or read it |
 | 409 `meetings.meeting_not_started` | The meeting's create is in flight or failed; nothing to read yet |
+| 404 `meetings.operation_not_found` | No operation with this `job_id` for the tenant |
 | 429 `meetings.rate_limited` | Wait for `Retry-After`, then retry (with the same key for a write) |
 | 503 `meetings.state_unavailable` | Retry with the same key |
+| other status, `meetings.provider_error` | The operation could not be queued for another reason; read `detail`, then send again with a new key |
 | 400 (validation) | Fix the request body |
 
 A finished operation that did not produce a meeting has `error.code` in its
@@ -370,7 +494,12 @@ status:
 | `meetings.end_uncertain` | The provider did not confirm the end; the meeting stays `active`. End again with a new key |
 | `meetings.update_uncertain` | The provider did not confirm the update; the meeting keeps its stored values. Send it again with a new key |
 | `meetings.result_unverifiable` | The provider's answer could not be verified (a create is `failed`: create again with a new key; an end leaves the meeting `active`; an update changes nothing stored) |
-`error.message`, when present, is safe to show your user.
+| `meetings.update_superseded` | An end took the meeting before this update was sent; nothing was sent |
+| `meetings.provider_error` | Another provider failure; `error.message` says why. Send again with a new key |
+
+`error.message`, when present, is safe to show your user. The SDKs'
+`decision()` on a runtime problem maps every code in the first table to an
+action.
 
 ## SDK
 
@@ -386,6 +515,9 @@ if ($op['status'] !== 'completed') {
     $op = $meetings->operation($tenantId, $op['job_id']); // poll later, e.g. in a queued job
 }
 $joinUrl = $op['meeting']['join_url'] ?? null;
+
+// Lost the meeting_ref? Find it by your own id (PHP SDK 1.14.0 or later).
+$m = $meetings->findByExternalRef($tenantId, $connectionId, "appointment-{$id}");
 
 // Move it (Teams: title and times; Google Meet: access only).
 $op = $meetings->update($tenantId, $connectionId, "appointment:{$id}:update:{$version}", $meetingRef, [

@@ -372,7 +372,8 @@ apply it in several parts, across invoices, until the credit is used.
 ```
 
 - Send `original_erp_line_id` on every line with `original_invoice`, and on
-  none without it; a mix is `400 accounting.invalid_input`.
+  none without it; a mix is `400 request.validation_failed` (its `errors`
+  name the line).
 - The amount must be positive, the currency CAD (the home currency), and
   every tax code mapped (`409 accounting.mapping_missing` otherwise).
 - One `erp_id` is one credit: an id already sent as a credit against an
@@ -385,7 +386,7 @@ apply it in several parts, across invoices, until the credit is used.
   (`quickbooks.credit_memo.create_standalone`); Xero writes an AUTHORISED
   `ACCRECCREDIT` credit note (`xero.credit_note.create_standalone`). Both are
   read back and verified before the result is published, and both **ship
-  disabled**: until enabled for your app the request is refused with `422
+  disabled**: until enabled for your app the request is refused with `403
   accounting.operation_disabled`. A credit memo with `original_invoice` is
   not affected. `features` reports `credit_memo.standalone`.
 - The result is the credit memo's: `provider_id`, `total_amount` and

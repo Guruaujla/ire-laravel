@@ -184,6 +184,13 @@ recorded on the real invoice; applying the prepayment settles it.
   and `void`; the `refund` record type gates `refund`.
 - **One prepayment per call.** A wallet draw that spends several top-ups is
   one `apply` per top-up, oldest first.
+- **QuickBooks refund and Accounts Receivable.** The refund cheque is coded
+  to the Accounts Receivable account the payment used. When the payment names
+  none, the runtime uses the company's one active A/R account in the
+  payment's currency, so a multicurrency company with a USD A/R account
+  beside its CAD one works. With several A/R accounts in that currency, or
+  none, the refund is refused before anything is written
+  (`prepayment.ar_account_unconfirmed`).
 - **Limits are the provider's.** An application is at most the prepayment's
   remaining credit and the invoice's open balance; the customer and currency
   must match. On QuickBooks the runtime reads both fresh and refuses an

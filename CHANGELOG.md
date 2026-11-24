@@ -5,8 +5,9 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 ## Unreleased
 
 - `IntegrationRuntime::calendar()` (PHP SDK `Calendar`): connect one person's
-  Google Calendar and read their calendars and events. `docs/calendar.md`
-  covers the steps, fields and errors.
+  Google Calendar, read their calendars and events, create, update and
+  delete events (with a Google Meet link if asked) and read free/busy.
+  `docs/calendar.md` covers the steps, fields and errors.
 
 ## 1.14.0 (2026-11-23)
 

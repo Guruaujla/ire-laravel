@@ -110,9 +110,9 @@ dedupe): [`docs/webhooks.md`](docs/webhooks.md).
 Video meetings (`IntegrationRuntime::meetings()`: create, end and read, the
 same code for Google Meet, Teams and Zoom):
 [`docs/meetings.md`](docs/meetings.md).
-Calendars (`IntegrationRuntime::calendar()`: connect one person's calendar
-and read their calendars and events, the same code for Google Calendar and
-Outlook): [`docs/calendar.md`](docs/calendar.md).
+Calendars (`IntegrationRuntime::calendar()`: connect one person's calendar,
+read their calendars and events, write events and read free/busy, the same
+code for Google Calendar and Outlook): [`docs/calendar.md`](docs/calendar.md).
 A working version of all of this, as drop-in files for a Laravel 12/13 app
 (connect, onboarding, an outbox, result and document-state listeners), is in
 [`examples/laravel-erp`](https://github.com/Guruaujla/ire-laravel/tree/main/examples/laravel-erp).

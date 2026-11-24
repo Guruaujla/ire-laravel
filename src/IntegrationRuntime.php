@@ -6,6 +6,7 @@ namespace Ezee\IntegrationRuntime\Laravel;
 
 use Ezee\IntegrationRuntime\Accounting;
 use Ezee\IntegrationRuntime\Activity;
+use Ezee\IntegrationRuntime\Calendar;
 use Ezee\IntegrationRuntime\Client;
 use Ezee\IntegrationRuntime\Connections;
 use Ezee\IntegrationRuntime\Jobs;
@@ -62,6 +63,12 @@ final class IntegrationRuntime
     public function activity(): Activity
     {
         return new Activity($this->client);
+    }
+
+    /** The provider-neutral Calendar API (`/v1/calendar/*`): connect a person's calendar and read calendars and events. */
+    public function calendar(): Calendar
+    {
+        return new Calendar($this->client);
     }
 
     /** The provider-neutral Meetings API (`/v1/meetings/*`): create and end video meetings. */

@@ -31,10 +31,16 @@ any calendar provider that is enabled for it; nothing is tied to one product.
 
 Connecting the same `principal_ref` again (for example after the person
 disconnected, or Google stopped honouring the grant) reconnects the same
-`connection_id`. A connection stays bound to the Google account first
-connected: reconnecting with a different Google account fails (the person
-returns to your `return_url` with `status=failed` and `reason=principal_mismatch`). To move a person to another
-Google account, use a new `principal_ref`. `principal_ref` is required for `google-calendar` and
+`connection_id`. While a connection is connected, or only needs a reconnect,
+it stays bound to its Google account: signing in with a different Google
+account fails (the person returns to your `return_url` with `status=failed`
+and `reason=principal_mismatch`). To switch a person to another Google
+account, disconnect first, then connect again with the same `principal_ref`
+and sign in with the other account: the same `connection_id` now uses that
+account. Events written with the old account can no longer be changed through
+it (`calendar.account_changed`). If the other Google account is already
+connected for another person in the tenant, the connect fails with
+`reason=grant_already_exists`. `principal_ref` is required for `google-calendar` and
 refused for other providers (`400 connect.principal_ref_invalid`).
 
 To disconnect a person's calendar, send

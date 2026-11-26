@@ -157,6 +157,8 @@ the SDK at 1.5.0. From 1.6.1 this package requires the SDK at `^1.6.0`, which
 covers both (run `composer update ezee/integration-runtime-sdk`). From 1.7.0
 it requires the SDK at `^1.7.0`, which adds `Connections::disconnect()` (see
 [`docs/accounting-erp-screens.md`](docs/accounting-erp-screens.md#1-accounting-connection)).
+From 1.15.0 it requires the SDK at `^1.15.0`, which adds `Calendar` and
+`Meetings` for `calendar()` and `meetings()`.
 
 Each `SyncJob*` event has `tenantId`, `jobId`, `status`, `operationKey`,
 `externalObjectId`, `lastErrorCode`, `source` (`webhook` or `poll`) and `job`.

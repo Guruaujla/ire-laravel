@@ -4,6 +4,15 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+## 1.15.0 (2026-11-26)
+
+- Requires `ezee/integration-runtime-sdk` 1.15.0 or later: `calendar()` and
+  `meetings()` use SDK classes that older SDK releases do not have.
+
+- `docs/accounting-operations.md`: a QuickBooks refund uses the A/R account
+  the payment used, or the company's one active A/R account in the payment's
+  currency; several or none is refused (`prepayment.ar_account_unconfirmed`).
+
 - `IntegrationRuntime::calendar()` (PHP SDK `Calendar`): connect one person's
   Google Calendar, read their calendars and events, create, update and
   delete events (with a Google Meet link if asked) and read free/busy.

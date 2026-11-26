@@ -96,6 +96,8 @@ Each provider in `GET /v1/calendar/providers` has:
 | `write_events` | `event.create`, `event.update` and `event.delete` are supported |
 | `free_busy` | `POST /v1/calendar/freebusy` is supported |
 | `conference` | `event.create` can add the provider's own video link (Google Meet) |
+| `conference_removable` | `event.update` can take the video link off (`conference: {"remove": true}`) |
+| `silent_attendee_writes` | The provider can write an event with guests without emailing them (`send_updates: "none"`). When `false`, a write that touches guests must send `send_updates: "all"`, or it is refused with `422 calendar.capability_unsupported` before anything is sent |
 | `personal_accounts` | Whether a personal (non-business) account can connect |
 | `max_page_size` | The largest `page_size` a read accepts |
 | `max_window_days` | The longest `from`..`to` window an events read accepts |
@@ -154,7 +156,7 @@ Each event:
 | `event_id`, `calendar_id` | The provider's ids |
 | `status` | `confirmed`, `tentative` or `cancelled` (a deleted or cancelled occurrence; remove it from your copy) |
 | `title`, `description`, `location` | As the provider holds them; `null` when empty |
-| `start`, `end` | `{date_time, date, timezone}`: `date_time` (RFC 3339) for a timed event, `date` (YYYY-MM-DD) for an all-day one. `end` is exclusive |
+| `start`, `end` | `{date_time, date, timezone}`: `date_time` (RFC 3339) for a timed event, `date` (YYYY-MM-DD) for an all-day one. `end` is exclusive. `date_time` is an instant written in the event's own `timezone` offset (so its wall clock is the local time in that zone); compare instants, never the text |
 | `all_day`, `timezone` | |
 | `show_as` | `busy` or `free` |
 | `visibility` | `default`, `public`, `private` or `confidential` |
@@ -207,13 +209,13 @@ Fields:
 
 | Field | Meaning |
 |---|---|
-| `start`, `end` | `{"date_time": RFC 3339 with offset}` for a timed event, or `{"date": "YYYY-MM-DD"}` for an all-day one; both the same kind, `end` after `start` (exclusive). On update, send both together |
-| `timezone` | IANA name, for example `America/Toronto` |
+| `start`, `end` | `{"date_time": RFC 3339 with offset}` for a timed event, or `{"date": "YYYY-MM-DD"}` (a real date) for an all-day one; both the same kind, `end` after `start` (exclusive). On update, send both together. More than 3 fraction digits are cut to milliseconds |
+| `timezone` | IANA name the platform knows, for example `America/Toronto`. An update that moves a timed event without `timezone` keeps the event's own zone. A start or end whose local time in the zone happens twice (the hour repeated when daylight saving ends) is refused with `400 request.validation_failed` before anything is sent: `errors[]` names the field and the instants it could mean |
 | `attendees` | Up to 100 `{email, name?, optional?}` |
 | `visibility` | `default`, `public` or `private` |
 | `show_as` | `busy` or `free` |
-| `conference` | `{"create": true}`: the provider adds its own video link (Google Meet); read it as `event.conference_url` |
-| `send_updates` | `none` (default): no emails. `all`: the provider emails the guests |
+| `conference` | `{"create": true}`: the provider adds its own video link (Google Meet); read it as `event.conference_url`. On an update of an event that already has a link, the link is kept (guests keep the one they were sent). `{"remove": true}` (update only): takes the link off, where `conference_removable` is `true` |
+| `send_updates` | `none` (default): no emails. `all`: the provider emails the guests. Where `silent_attendee_writes` is `false`, a write that touches guests needs `all` |
 
 The answer is the operation status. The runtime waits up to about 10 seconds
 for the provider: `200` when the operation finished (check `status` and
@@ -255,13 +257,18 @@ for the provider: `200` when the operation finished (check `status` and
   create did not happen: create it again with a new `idempotency_key`).
 - `written_event.event` is the event as the provider's last answer showed it
   (the same shape as an events read), `null` until the create finishes.
-- `fields_ignored` lists fields the provider did not apply (for example a
-  `timezone` change sent without new times).
+- `fields_ignored` lists fields the provider did not apply: a `timezone`
+  change sent without new times, `start` or `end` when the provider's answer
+  shows another instant than the one sent, or `conference` when a video link
+  was asked for and is missing (or asked off and still there). A field in
+  `fields_ignored` was not applied as sent: read the event and decide. New
+  values may be added to this list; treat an unknown one as "not applied".
 - `snapshot_truncated` is `true` when the stored `event` was shortened to
   fit (a very large guest list). The write itself is complete; read the full
   event with `GET /v1/calendar/connections/{id}/events`.
 - A finished `event.delete` has `delete_result.already_gone`: `true` when the
-  event was already gone at the provider.
+  event was already gone at the provider. The deleted event reads with
+  `event.status` `cancelled`.
 - `error` (`code`, `provider_detail`, optional `message`) is set on a failed
   operation. Switch on `code`; it is always one of the codes in the table
   below (a provider reason with no code of its own is
@@ -388,7 +395,7 @@ Switch on `code`, never on the title.
 | 400 | `calendar.invalid_query` | Fix `calendar_id`, `from`, `to`, `mode` or `page_size`; for free/busy the window (at most 62 days) or `connections` |
 | 400 | `calendar.invalid_cursor` | Send the cursor with the same query, or start again without it |
 | 400 | `calendar.request_rejected` | The provider refused the window or page token; start again without `cursor` |
-| 400 | `request.validation_failed` | A request body that does not match the documented shape (a missing or unknown field, a wrong type, `end` not after `start`), or an unknown or repeated query parameter; fix it and send each documented parameter at most once |
+| 400 | `request.validation_failed` | A request body that does not match the documented shape (a missing or unknown field, a wrong type, a date that does not exist, an unknown time zone, `end` not after `start`, a time in a daylight-saving change of `timezone`), or an unknown or repeated query parameter; fix it and send each documented parameter at most once |
 | 400 | `connect.principal_ref_invalid` | `principal_ref` is required for `google-calendar` and refused for other providers |
 | 403 | `calendar.insufficient_scopes` | The person did not allow calendar access on the consent screen: ask them to reconnect and allow it |
 | 403 | `calendar.operation_disabled` | The read is switched off; ask the runtime operator |
@@ -405,7 +412,7 @@ Switch on `code`, never on the title.
 | 409 | `calendar.event_busy` | Another write of this event is running; read it and retry once it finishes |
 | 409 | `calendar.calendar_mismatch` | An earlier create may have reached another calendar (named in `calendar_id`); create it again there |
 | 409 | `calendar.request_superseded` | This write was never admitted and another write took the event; read it, then send again with a new key if still needed |
-| 422 | `calendar.capability_unsupported` | The provider does not support this operation (see `capabilities`) |
+| 422 | `calendar.capability_unsupported` | The provider does not support this operation or option (see `capabilities`: `write_events`, `conference_removable`, `silent_attendee_writes`). Nothing was sent |
 | 4xx | `calendar.provider_error` | The write was refused for a reason with no code of its own; read `provider_detail`, fix and send with a new key |
 | 429 | `calendar.rate_limited` | The write was not admitted: wait `Retry-After` seconds, then re-sign and retry (a write with the same key). A provider throttle after admission ends the job `calendar.rate_limit_exhausted` (see Failed writes) |
 | 503 | `calendar.provider_unavailable`, `calendar.state_unavailable` | The provider or the runtime could not complete the request: retry once with a freshly signed request (a write with the same key), then escalate with the request id |

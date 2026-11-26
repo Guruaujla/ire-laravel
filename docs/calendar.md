@@ -488,6 +488,14 @@ event written through this API it keeps your `external_ref` and the event as
 the provider's last answer showed it, so you can read it back. `external_ref`
 also appears in the runtime's operational logs and audit rows for writes, so
 use an opaque id of your own (for example a booking id), never a person's name
-or email address. Google's consent
+or email address.
+
+That event content (title, description, location, times, attendees) is
+erased 90 days after the event is deleted or its write fails, and 90 days
+after the connection is disconnected. The ids stay, so a retry with the same
+`external_ref` still finds the event. After that, reading the written event
+returns `event: null`; the event in Google is not touched. An active event on
+a connected calendar keeps its content. To have a tenant's or a person's
+calendar content erased sooner, ask support. Google's consent
 screen shows the person what the app may access: calendar list (read),
 events (read and write, for event writes) and free/busy.

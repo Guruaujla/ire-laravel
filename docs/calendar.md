@@ -263,11 +263,54 @@ for the provider: `200` when the operation finished (check `status` and
 - A finished `event.delete` has `delete_result.already_gone`: `true` when the
   event was already gone at the provider.
 - `error` (`code`, `provider_detail`, optional `message`) is set on a failed
-  operation. Switch on `code`: `calendar.event_gone` (the event was deleted in
-  the calendar itself), `calendar.rate_limited`, or
-  `calendar.create_uncertain` / `calendar.update_uncertain` /
-  `calendar.delete_uncertain` (the provider did not confirm: read the event,
-  then send the write again with a new key).
+  operation. Switch on `code`; it is always one of the codes in the table
+  below (a provider reason with no code of its own is
+  `calendar.provider_error`). `provider_detail` is opaque diagnostic text for
+  support: log it, never switch on it.
+
+### Failed writes
+
+| Code | Disposition | SDK decision | Cause | What to do |
+|---|---|---|---|---|
+| `calendar.create_uncertain` | terminal | `review_and_resubmit` | The provider did not confirm the create (a server error or a lost answer); the event may exist. | Create it again with a new idempotency_key: the event is read back first, so it is never duplicated. |
+| `calendar.update_uncertain` | terminal | `review_and_resubmit` | The provider did not confirm the update (a server error or a lost answer); it may have been applied. | Read the event; send the update again with a new idempotency_key if it is still needed. |
+| `calendar.delete_uncertain` | terminal | `review_and_resubmit` | The provider did not confirm the delete (a server error or a lost answer); it may have been applied. | Send the delete again with a new idempotency_key; a delete of an event that is gone succeeds. |
+| `calendar.event_gone` | terminal | `review_and_resubmit` | The event was deleted in the calendar itself (the provider answers it as gone or cancelled). | The event was deleted in the calendar itself; create a new event under a new external_ref if it is still needed. |
+| `calendar.event_id_conflict` | terminal | `review_and_resubmit` | The provider holds another event under the id the runtime chose for this event. | Create the event under a new external_ref; report it to the runtime operator if it repeats. |
+| `calendar.calendar_not_found` | terminal | `fix_request` | The person has no calendar with this calendar_id, or cannot see it. | Use a calendar_id the person has, then send the write with a new idempotency_key. |
+| `calendar.calendar_read_only` | terminal | `fix_request` | The person can read this calendar but not write to it (provider 403 requiredAccessLevel or forbidden). | Write to a calendar the person can edit, or ask them for edit access, then send with a new idempotency_key. |
+| `calendar.insufficient_scopes` | terminal | `fix_setup` | The person did not grant the calendar write permission on the consent screen. | Reconnect and grant the required scope. |
+| `calendar.connection_not_active` | terminal | `fix_setup` | The provider refused the connection's token during the write, or the connection now holds another account. | Ask the person to reconnect (same principal_ref), then send the write with a new idempotency_key. |
+| `calendar.operation_disabled` | terminal | `ask_operator` | The write operation was switched off by the runtime operator after admission. | The write is switched off; ask the runtime operator. |
+| `calendar.rate_limit_exhausted` | terminal | `review_and_resubmit` | The provider throttled the write (HTTP 429 or a 403 rate reason) or refused it for a daily usage limit. Nothing was written; the runtime does not send it again by itself. | Nothing was written. Send the write again later (after the wait in message, when there is one) with a new idempotency_key. |
+| `calendar.provider_unavailable` | bounded-retryable | `retry_same_request` | The provider or the runtime was temporarily unavailable; the runtime retries within its budget. | While the job runs the runtime retries; once the job has ended, send the write again with a new idempotency_key. |
+| `calendar.provider_error` | terminal | `review_and_resubmit` | The provider refused the write for a reason with no code of its own, stayed unavailable until the runtime stopped retrying, or the runtime failed it. | Read message and provider_detail (opaque diagnostic text), fix the request, then send it with a new idempotency_key. |
+| `calendar.result_unverifiable` | terminal | `review_and_resubmit` | The provider answered, but its answer could not be verified as this event. | Read the event, then send the write again with a new idempotency_key if it is still needed. |
+
+`bounded-retryable` codes show only while the job still runs (`status` not
+yet final); a finished job never ends with them.
+
+The runtime never sends a write again by itself: one job makes one provider
+call. When a job failed, send the write again with a new `idempotency_key`.
+That is safe for every write:
+
+- A throttle or usage limit (HTTP 429, or a 403 rate-limit or daily-limit
+  reason) wrote nothing: the job ends `calendar.rate_limit_exhausted` at
+  once, and `message` names the provider's wait when it sent one. Send the
+  write again after it.
+- A server error or a lost answer ends `calendar.create_uncertain`,
+  `calendar.update_uncertain` or `calendar.delete_uncertain`. A create sent
+  again with a new key reuses the same provider event id, so an event the
+  first create did make is read back and linked, never duplicated. A delete
+  sent again of an event that is already gone completes (`already_gone`
+  `true`). An update sets absolute values, so sending it again is safe.
+
+A job that ends because of the person's own calendar or connection
+(`calendar.calendar_read_only`, `calendar.calendar_not_found`,
+`calendar.event_gone`, `calendar.insufficient_scopes`,
+`calendar.connection_not_active` after the token was refused, or
+`calendar.rate_limit_exhausted`) still has `status` `dead_lettered`, but it
+needs no runtime operator: fix the request and send it again.
 
 Retrying after a lost answer: send the same body with the same
 `idempotency_key`. It replays the same operation (`idempotent_replay`
@@ -345,7 +388,7 @@ Switch on `code`, never on the title.
 | 400 | `calendar.invalid_query` | Fix `calendar_id`, `from`, `to`, `mode` or `page_size`; for free/busy the window (at most 62 days) or `connections` |
 | 400 | `calendar.invalid_cursor` | Send the cursor with the same query, or start again without it |
 | 400 | `calendar.request_rejected` | The provider refused the window or page token; start again without `cursor` |
-| 400 | `request.validation_failed` | An unknown or repeated query parameter; send each documented parameter at most once |
+| 400 | `request.validation_failed` | A request body that does not match the documented shape (a missing or unknown field, a wrong type, `end` not after `start`), or an unknown or repeated query parameter; fix it and send each documented parameter at most once |
 | 400 | `connect.principal_ref_invalid` | `principal_ref` is required for `google-calendar` and refused for other providers |
 | 403 | `calendar.insufficient_scopes` | The person did not allow calendar access on the consent screen: ask them to reconnect and allow it |
 | 403 | `calendar.operation_disabled` | The read is switched off; ask the runtime operator |
@@ -357,14 +400,14 @@ Switch on `code`, never on the title.
 | 409 | `calendar.connection_not_active` | Ask the person to reconnect (same `principal_ref`) |
 | 409 | `calendar.idempotency_conflict` | The key was used for a different write; use a new key |
 | 409 | `calendar.account_changed` | The connection is now another Google account than when this key was first sent; reconnect that account, or use a new key |
-| 409 | `calendar.event_exists` | The `external_ref` already names an event: change it with `event.update` |
+| 409 | `calendar.event_exists` | The `external_ref` already names an event: change it with `event.update`. If you lost the answer of your own create and its key, read `GET .../written-events/{external_ref}` and treat the create as done when `status` is `active` |
 | 409 | `calendar.event_deleted` | The event was deleted; create the new one with a new `external_ref` |
 | 409 | `calendar.event_busy` | Another write of this event is running; read it and retry once it finishes |
 | 409 | `calendar.calendar_mismatch` | An earlier create may have reached another calendar (named in `calendar_id`); create it again there |
 | 409 | `calendar.request_superseded` | This write was never admitted and another write took the event; read it, then send again with a new key if still needed |
 | 422 | `calendar.capability_unsupported` | The provider does not support this operation (see `capabilities`) |
 | 4xx | `calendar.provider_error` | The write was refused for a reason with no code of its own; read `provider_detail`, fix and send with a new key |
-| 429 | `calendar.rate_limited` | Wait `Retry-After` seconds, then re-sign and retry (a write with the same key) |
+| 429 | `calendar.rate_limited` | The write was not admitted: wait `Retry-After` seconds, then re-sign and retry (a write with the same key). A provider throttle after admission ends the job `calendar.rate_limit_exhausted` (see Failed writes) |
 | 503 | `calendar.provider_unavailable`, `calendar.state_unavailable` | The provider or the runtime could not complete the request: retry once with a freshly signed request (a write with the same key), then escalate with the request id |
 
 ## SDK
@@ -435,6 +478,9 @@ Laravel: `IntegrationRuntime::calendar()->events($tenantId, $connectionId, [...]
 The runtime keeps the person's tokens (encrypted), the `principal_ref` you
 sent, and your `principal_label` if you sent one. It does not store calendar, event or free/busy data it reads. For an
 event written through this API it keeps your `external_ref` and the event as
-the provider's last answer showed it, so you can read it back. Google's consent
+the provider's last answer showed it, so you can read it back. `external_ref`
+also appears in the runtime's operational logs and audit rows for writes, so
+use an opaque id of your own (for example a booking id), never a person's name
+or email address. Google's consent
 screen shows the person what the app may access: calendar list (read),
 events (read and write, for event writes) and free/busy.

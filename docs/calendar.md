@@ -7,10 +7,10 @@ Each staff member connects their own calendar once; your code is the same for
 every provider: Google Calendar first, then Microsoft Outlook. Any app can use
 any calendar provider that is enabled for it; nothing is tied to one product.
 
-> Google Calendar reads, event writes and free/busy are built. Event writes
-> start switched off until their staging run; `GET /v1/calendar/providers`
-> shows what a provider supports (`capabilities`) and what is switched on
-> for your app (`operations_enabled`).
+> Google Calendar reads, event writes and free/busy are live.
+> `GET /v1/calendar/providers` shows what a provider supports
+> (`capabilities`) and what is switched on for your app
+> (`operations_enabled`).
 
 ## Steps
 
@@ -19,12 +19,14 @@ any calendar provider that is enabled for it; nothing is tied to one product.
 2. Register or resolve the runtime `tenant_id` (`POST /v1/tenants`).
 3. Connect one person's calendar: `POST /v1/connections/connect-session` with
    `provider_key` `google-calendar` and `principal_ref`, your own id for that
-   person (for example your user id). Send the person to `authorize_url`.
+   person (for example your user id), and optionally `principal_label`, the
+   name your users know them by. Send the person to `authorize_url`.
    Store the returned `connection_id` against the person; it works once they
    finish consent.
 4. `GET /v1/calendar/providers?tenant_id=…` lists each calendar provider's
    capabilities and the tenant's calendar connections (with `status`), with their
-   `principal_ref`.
+   `principal_ref`, `principal_label` and what the person allowed
+   (`granted_capabilities`, `consent`).
 5. Read the person's calendars, then a calendar's events over a window.
 6. Write events with `POST /v1/calendar/operations`, and read free/busy with
    `POST /v1/calendar/freebusy`.
@@ -51,6 +53,36 @@ including ones that need a reconnect; store the value when the person
 connects so a retried disconnect does not depend on it. The runtime
 deletes its tokens; it never revokes the person's Google consent, because the
 same Google account may be connected through another app.
+
+## Tell people's calendars apart
+
+A customer with ten staff has ten `google-calendar` connections. Each one
+carries your `principal_ref` and, if you sent one, your `principal_label`
+(1-120 characters, for example `Dr. Patel, front desk`). Both appear in
+`GET /v1/calendar/providers`, on `GET /v1/connections` and
+`GET /v1/connections/{id}` (with the calendar's `provider_account_id`), and in
+the developer portal's Connections table, which can filter by provider and
+pages 50 at a time. A later connect with a new `principal_label` replaces it;
+a connect without one keeps the stored label. Send a display name only, never
+an email address or other sensitive data. `principal_label` is refused for
+providers that are not per person (`400 connect.principal_ref_invalid`).
+
+## Check what the person allowed
+
+Google's consent screen lets the person untick a permission. The connection
+still connects, but a read, write or free/busy that needs the missing
+permission answers `403 calendar.insufficient_scopes`. Check right after
+the person returns from consent: each connection in
+`GET /v1/calendar/providers` has
+
+| Field | Meaning |
+|---|---|
+| `granted_capabilities` | `read_calendars`, `read_events`, `write_events`, `free_busy`: `true` when the person allowed it. `null` when unknown (for example before consent completes); do not treat `null` as refused |
+| `consent` | `full` (the person allowed everything your app's scopes can use), `partial` (at least one of those is not allowed), or `null` (unknown) |
+
+On `partial`, tell the person what is missing and send them through
+connect-session again with the same `principal_ref`, asking them to leave
+every box ticked.
 
 ## Capabilities
 
@@ -379,10 +411,29 @@ $calendar->disconnect($tenantId, $connectionId, $idempotencyKey);
 
 Laravel: `IntegrationRuntime::calendar()->events($tenantId, $connectionId, [...])`.
 
+## Answers for your customers
+
+- **"Only invited test users can connect" / "Access blocked"**: while the
+  runtime's Google app is in Testing mode, only listed test accounts can
+  connect, and Google ends each connection after 7 days: the person
+  reconnects weekly (`status` `reconnect_required`). This ends once the Google
+  app is verified.
+- **"My client didn't get an invite"**: writes default to
+  `send_updates: none`, so guests get no email. Send `all` when guests
+  should be told.
+- **"I deleted it in Google but your app still shows it"**: the written-event
+  read is the runtime's last write, not a live view. Read the event's
+  calendar window with `GET .../events` to see what is there now.
+- **"Booking failed with a permission error"**: the person unticked a
+  permission (`consent` `partial`, above). Ask them to reconnect and leave
+  every box ticked.
+- **"I want to use my other Google account"**: disconnect, then connect again
+  with the same `principal_ref` and sign in with the other account.
+
 ## Privacy
 
-The runtime keeps the person's tokens (encrypted) and the `principal_ref` you
-sent. It does not store calendar, event or free/busy data it reads. For an
+The runtime keeps the person's tokens (encrypted), the `principal_ref` you
+sent, and your `principal_label` if you sent one. It does not store calendar, event or free/busy data it reads. For an
 event written through this API it keeps your `external_ref` and the event as
 the provider's last answer showed it, so you can read it back. Google's consent
 screen shows the person what the app may access: calendar list (read),

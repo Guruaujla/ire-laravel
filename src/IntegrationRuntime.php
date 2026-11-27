@@ -9,6 +9,7 @@ use Ezee\IntegrationRuntime\Activity;
 use Ezee\IntegrationRuntime\Calendar;
 use Ezee\IntegrationRuntime\Client;
 use Ezee\IntegrationRuntime\Connections;
+use Ezee\IntegrationRuntime\Email;
 use Ezee\IntegrationRuntime\Jobs;
 use Ezee\IntegrationRuntime\Laravel\Jobs\WaitForSyncJob;
 use Ezee\IntegrationRuntime\OperationReceipt;
@@ -69,6 +70,12 @@ final class IntegrationRuntime
     public function calendar(): Calendar
     {
         return new Calendar($this->client);
+    }
+
+    /** The provider-neutral Email API (`/v1/email/*`): send email from a person's connected mailbox. */
+    public function email(): Email
+    {
+        return new Email($this->client);
     }
 
     /** The provider-neutral Meetings API (`/v1/meetings/*`): create and end video meetings. */

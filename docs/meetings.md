@@ -375,7 +375,8 @@ the 24 hours after its create.
 - A create or end Google did not confirm (timeout, 5xx, 429) is never sent
   again. The operation fails with `meetings.create_uncertain` (the meeting is
   `failed`; create again with a new key; the link of any space Google made is
-  never returned) or `meetings.end_uncertain` (the meeting stays
+  never returned, so at most one unused space that nobody was given can
+  exist) or `meetings.end_uncertain` (the meeting stays
   `active`; end it again with a new key).
 
 ## Microsoft Teams

@@ -1,0 +1,298 @@
+# Email API
+
+The provider-neutral Email API sends email from a person's own mailbox. Each
+person connects their mailbox once; your app then sends on their behalf and
+the message appears in their Sent folder. Your code is the same for every
+provider: Gmail first, then Microsoft 365. Any app can use any email provider
+that is enabled for it; nothing is tied to one product.
+
+Requests carry your own message id (`external_ref`) and provider-neutral
+fields. They never carry provider ids or raw headers.
+
+Gmail sending is live. `GET /v1/email/providers` lists the operations
+switched on (`operations_enabled`); show the connect button only when a
+provider is `enabled`. Reading mail, attachments and Microsoft 365 come in
+later releases.
+
+> **Google verification in progress.** Until Google finishes reviewing the
+> send permission, Google shows people an "unverified app" warning when they
+> connect (they can continue), only accounts invited as test users can
+> connect, and a connection lasts 7 days: after that sends end
+> `email.reconnect_required` and the person connects again.
+
+## Steps
+
+1. Sign every `/v1` request. Use an SDK: PHP (`Email`) or the Laravel
+   package (`IntegrationRuntime::email()`).
+2. Register or resolve the runtime `tenant_id` (`POST /v1/tenants`).
+3. Connect each person's mailbox (see [Send email from Gmail](#send-email-from-gmail)).
+4. `GET /v1/email/providers?tenant_id=…` returns each provider's capabilities
+   and the tenant's mailbox `connections`: `connection_id`, `principal_ref`
+   (your id for the person), the verified `mailbox` address and `status`.
+   Store the `connection_id` against your user.
+5. Send with `POST /v1/email/operations` and store `message_ref`.
+
+## Send email from Gmail
+
+Each person who will send connects their own Google account (Google Workspace
+or personal Gmail).
+
+1. Start a connect session for that person:
+
+   ```json
+   POST /v1/connections/connect-session
+   {
+     "tenant_id": "…",
+     "provider_key": "google-mail",
+     "principal_ref": "user-123",
+     "principal_label": "Front desk",
+     "return_url": "https://your-app.example/settings/email"
+   }
+   ```
+
+   `principal_ref` is your own id for the person. Connecting the same
+   `principal_ref` again reconnects their mailbox instead of adding one. The
+   answer's `connection_id` is reserved for this person right away.
+2. Send the person to `authorize_url`. Google asks them to allow "Send email on
+   your behalf". They must leave that box ticked.
+3. After they return, `GET /v1/email/providers` lists the connection with
+   `mailbox` (their address), `status` `connected` and
+   `granted_capabilities.send`. If `send` is `false`, they unticked the box:
+   ask them to connect again. A connection whose sign-in ended stays in the
+   list with `status` `reconnect_required`: show a reconnect button that
+   starts a connect session with the same `principal_ref`.
+
+PHP (Laravel: `IntegrationRuntime::email()`):
+
+```php
+$session = $email->connect($tenantId, 'user-123', $returnUrl, $state, principalLabel: 'Front desk');
+// redirect to $session['authorize_url']; later:
+$email->disconnect($tenantId, $connectionId, $disconnectKey);
+```
+
+The runtime asks Google only for permission to send (`gmail.send`) and the
+person's address. It cannot read their mail.
+
+A Gmail connection and a Google Calendar connection for the same person are
+separate: each asks for its own permission, and connecting one does not
+connect or change the other.
+
+To disconnect, send `POST /v1/connections/{id}/disconnect` with
+`provider_key` `google-mail` and the `provider_account_id` from
+`GET /v1/email/providers` or `GET /v1/connections/{id}` (the SDK's
+`disconnect()` reads it for you). Disconnecting stops all sending and deletes the
+runtime's tokens; the app stays listed in the person's Google account
+(myaccount.google.com/permissions) until they remove it there.
+
+**Team inboxes.** One Google account connects under one `principal_ref`. A
+second `principal_ref` on the same Google account is refused (the person
+returns to your `return_url` with `reason=grant_already_exists`). For a shared
+address such as support@, connect that account once under a mailbox id of
+your own, for example `principal_ref` `mailbox:support`, and let your users
+send through that connection. Gmail delegated mailboxes and Google Groups
+inboxes cannot be connected.
+
+## Capabilities
+
+Each provider in `GET /v1/email/providers` has:
+
+| Field | Meaning |
+|---|---|
+| `send` | `message.send` is supported |
+| `send_mode` | `at_most_once`: a send whose answer was lost is never sent again by the runtime. `safe`: a lost send is found again before any retry |
+| `read` | The mailbox's messages can be read (later release) |
+| `push` | New mail is pushed as webhooks (later release) |
+| `reply` | A reply can join the conversation in the sender's mailbox |
+| `reply_threading` | `provider`: a reply joins the sender's provider thread (`reply.thread_id`, or a reply to a message sent here). `headers_only`: replies thread by `In-Reply-To`/`References` only |
+| `attachments` | Attachments can be sent (later release) |
+| `personal_accounts` | Personal (consumer) accounts can connect |
+| `max_recipients` | The most recipients one message may name |
+
+Gmail today: `send` and `reply` true, `reply_threading` `provider`,
+`send_mode` `at_most_once`, `read`, `push` and `attachments` false,
+`personal_accounts` true, `max_recipients` 500.
+
+Each connection has its own `capabilities` (read these for that mailbox; the
+provider's are the best case), `granted_capabilities` (what the person
+allowed) and `consent` (`full` or `partial`; `null` when unknown).
+
+## Send a message
+
+```json
+POST /v1/email/operations
+{
+  "tenant_id": "…",
+  "connection_id": "…",
+  "operation": "message.send",
+  "idempotency_key": "invoice-1042-email-1",
+  "message": {
+    "external_ref": "invoice-1042-email-1",
+    "to": [{ "email": "customer@example.com", "name": "Ana Lopez" }],
+    "cc": [],
+    "bcc": [],
+    "reply_to": [{ "email": "billing@your-company.example" }],
+    "from": { "name": "Ana from Maple Dental" },
+    "subject": "Your invoice 1042",
+    "text": "Hello Ana, …",
+    "html": "<p>Hello Ana, …</p>"
+  }
+}
+```
+
+PHP (Laravel: `IntegrationRuntime::email()->send(...)`):
+
+```php
+$email = new Email($client);
+// null idempotency key: the SDK uses external_ref, so a resend replays.
+$status = $email->send($tenantId, $connectionId, null, [
+    'external_ref' => 'invoice-1042-email-1',
+    'to' => [['email' => 'customer@example.com', 'name' => 'Ana Lopez']],
+    'subject' => 'Your invoice 1042',
+    'text' => 'Hello Ana, …',
+]);
+if (!Email::isFinished($status)) {
+    $status = $email->waitFor($tenantId, $status['job_id'], timeoutSeconds: 60);
+}
+if (!Email::isFinished($status)) {
+    // Still running: keep job_id and read it again later.
+} else {
+    $decision = Email::decisionFor($status); // null when it was submitted
+}
+```
+
+The runtime waits briefly for the provider. `200` means the send finished:
+read `message.status` and `error`. `202` means it is still running: poll
+`polling_url` (`GET /v1/email/operations/{job_id}`; SDK: `waitFor()`).
+`decisionFor()` gives the SDK decision for a finished send's `error.code`
+(null when there is no error, including a send that has not finished, so
+check `isFinished()` first). For `email.send_uncertain` the message may have
+gone out: check the person's Sent folder or with the recipient before
+sending it again. Any other `review_and_resubmit` code means nothing was
+sent: fix what the code says and send again with a new `external_ref` and
+`retry_of`.
+
+Rules:
+
+- `external_ref` is your id for this message, unique per connection.
+- At least one recipient across `to`, `cc` and `bcc`, at most the provider's
+  `max_recipients` (Gmail: 500). More answers `400 email.too_many_recipients`.
+- `subject` at most 998 bytes. `text` and/or `html`, at most 512 KB together.
+- Addresses are plain addresses (`person@example.com`); display names go in
+  `name`. Non-English subjects and names are encoded for you, and
+  international domains (`ana@exämple.com`) are converted for you.
+- `from.name` sets the sender's display name. The address is always the
+  connected mailbox.
+- No line breaks or other control characters in the subject, names,
+  addresses or ids.
+- To reply in the same conversation, see [Replies](#replies).
+- No custom headers.
+
+## Replies
+
+A reply threads in two places: the recipient's mail app (by the `In-Reply-To`
+and `References` headers) and the sender's own mailbox (by the provider's
+thread).
+
+- **Replying to a message you sent here:** pass its `internet_message_id` as
+  `reply.internet_message_id`, or its `provider_message_id` as
+  `reply.provider_message_id`. The runtime fills in the whole `References`
+  chain and joins the same thread in the sender's mailbox.
+- **Replying to a message you received:** pass its Message-ID header as
+  `reply.internet_message_id`, its `References` header ids as
+  `reply.references` (oldest first, at most 20), and, to join the sender's
+  thread, its provider thread id as `reply.thread_id`. Without
+  `reply.thread_id` the recipient still sees one conversation, but the reply
+  starts a new thread in the sender's own Gmail.
+- Keep the subject (`Re: …`): Gmail joins a thread only when it matches.
+- Each sent message returns `thread_id`; store it to reply later.
+- A `reply.provider_message_id` the runtime did not send on this connection
+  is returned in `fields_ignored`.
+- After the 90-day content removal, a reply to that message still threads,
+  with `References` holding only that message's own Message-ID.
+
+## Limits
+
+The runtime adds no limits of its own beyond what the request size needs:
+
+- Gmail: about 2,000 messages a day per Google Workspace mailbox and 500 a
+  day per personal Gmail account; 500 recipients per message. A mailbox that
+  hits its daily limit ends sends `email.provider_limit`.
+- Sends from one mailbox are paced to Gmail's per-user rate (about 60 a
+  minute). Sends over that pace wait and are retried for you for a few
+  minutes. A send still waiting after that, or one Gmail itself throttles,
+  ends `email.provider_rate_limited` with nothing sent.
+- `text` and `html` together at most 512 KB, because the runtime stores the
+  message for safe retries.
+- `/v1` requests are rate limited per app (`429 email.rate_limited`, honor
+  `Retry-After`).
+
+## Results
+
+`message.status`:
+
+| Status | Meaning | What to do |
+|---|---|---|
+| `sending` | In flight | Poll |
+| `submitted` | The provider accepted the message for delivery | Done. A later bounce arrives in the person's inbox |
+| `send_uncertain` | The provider's answer was lost: the message may or may not have gone out | Ask the person to check their Sent folder. To send it again, use a new `external_ref` with `retry_of` |
+| `failed` | Nothing was sent | Act on `error.code` (see [Errors](#errors)), then send again with a new `external_ref` and `retry_of` |
+
+A message is sent at most once. Retrying the same request with the same
+`idempotency_key` after a lost response returns the same message and never
+sends it twice. The runtime never sends a `send_uncertain` message again on
+its own, because email has no way to check safely that the first try did not
+arrive.
+
+To send again, use a new `external_ref` and name the earlier one in
+`retry_of`. Only a `send_uncertain` or `failed` message can be retried, and
+only once (retry the latest attempt if that one also fails).
+
+`GET /v1/email/connections/{id}/sent/{external_ref}` reads a message you sent
+(SDK: `sent()`), for example after your own request timed out.
+
+## Errors
+
+Every code the Email API answers, as a request refusal (problem+json `code`)
+or as a finished send's `error.code`. The set is closed: a failure with no
+code of its own is `email.provider_error`, and the runtime's own reason is in
+`provider_detail` (diagnostic only; never switch on it). The SDKs'
+`decision()` gives the same decision for each code.
+
+<!-- generated from src/email/errors.ts; do not edit by hand -->
+| Code | HTTP | Finished send | Sent? | SDK decision | Cause | What to do |
+|---|---|---|---|---|---|---|
+| `email.send_uncertain` | - | yes | maybe | `review_and_resubmit` | The provider's answer to the send was lost, so the message may or may not have gone out. The runtime never sends it again. | Check with the recipient or the person's Sent folder. To send it again, use a new external_ref and name this one in retry_of. |
+| `email.provider_refused` | - | yes | no | `review_and_resubmit` | The provider refused the message (for example an address it rejects, a message too large, or an unknown thread). provider_detail has the provider's reason. | Fix the message, then send it with a new external_ref and retry_of. |
+| `email.provider_limit` | - | yes | no | `review_and_resubmit` | The mailbox reached the provider's daily sending limit, or the app's provider project ran out of daily quota. Nothing was sent. When the provider said when sending is allowed again, the error message ends with "Retry after <time>." | Send again after the limit resets, with a new external_ref and retry_of. |
+| `email.provider_rate_limited` | - | yes | no | `review_and_resubmit` | The provider throttled the mailbox's sending rate, or the mailbox stayed over the runtime's per-mailbox pace for longer than the runtime keeps retrying (a few minutes). Nothing was sent. | Send again later with a new external_ref and retry_of; spread sends from one mailbox. |
+| `email.reconnect_required` | - | yes | no | `fix_setup` | The provider refused the connection's sign-in (it expired or was revoked). Nothing was sent. | Ask the person to reconnect their mailbox, then send with a new external_ref and retry_of. |
+| `email.insufficient_scopes` | 403 | yes | no | `fix_setup` | The person did not allow sending email when they connected. Nothing was sent. | Ask the person to reconnect and leave every box ticked. |
+| `email.admin_blocked` | - | yes | no | `fix_setup` | The mailbox's organisation (for example a Google Workspace admin policy) does not allow this app. Nothing was sent. | Ask the organisation's admin to allow the app, then send with retry_of. |
+| `email.connection_not_active` | 409 | yes | no | `fix_setup` | The mailbox connection is not connected, or now signs in as a different account. Nothing was sent. | Ask the person to reconnect their mailbox. |
+| `email.operation_disabled` | 403 | yes | no | `ask_operator` | Sending email is switched off for this provider. Nothing was sent. | Contact support. |
+| `email.not_admitted` | 409 | yes | no | `review_and_resubmit` | The message was recorded but never queued for sending (its send was refused for good, or not retried within 24 hours). Nothing was sent. A same-key retry answers it as 409. | Send it with a new external_ref and retry_of. |
+| `email.provider_error` | - | yes | no | `review_and_resubmit` | The send failed for a reason with no code of its own. Nothing was sent. provider_detail has the runtime's reason. | Send it again with a new external_ref and retry_of; contact support if it repeats. |
+| `email.connection_not_found` | 404 | no | no | `fix_request` | No mailbox connection with this id for the tenant. | Check connection_id against GET /v1/email/providers. |
+| `email.provider_not_enabled` | 403 | no | no | `fix_setup` | Your app is not set up for this email provider. | Enable the provider for your app in the developer portal. |
+| `email.provider_unavailable` | 503 | no | no | `retry_same_request` | The provider or the runtime was briefly unavailable. Nothing was sent. | Retry with the same idempotency_key. |
+| `email.state_unavailable` | 503 | no | no | `retry_same_request` | The runtime could not read or record the operation. | Retry with the same idempotency_key. |
+| `email.rate_limited` | 429 | no | no | `retry_same_request` | Too many requests. | Wait for Retry-After, then retry with the same idempotency_key. |
+| `email.idempotency_conflict` | 409 | no | no | `fix_request` | This idempotency_key was already used for a different request. | Use a new idempotency_key for a different message. |
+| `email.external_ref_used` | 409 | no | no | `fix_request` | This external_ref was already sent on this connection. | To send it again, use a new external_ref and name the old one in retry_of. |
+| `email.retry_of_not_found` | 404 | no | no | `fix_request` | retry_of names no message sent on this connection. | Check retry_of. |
+| `email.retry_of_not_retryable` | 409 | no | no | `fix_request` | retry_of names a message that is still sending or was submitted; only a send_uncertain or failed message may be sent again. | Wait for the earlier send to finish, or do not send it again. |
+| `email.retry_of_already_retried` | 409 | no | no | `fix_request` | retry_of names a message that was already sent again. | Retry the latest attempt instead. |
+| `email.too_many_recipients` | 400 | no | no | `fix_request` | The message names more recipients than this provider accepts (max_recipients). | Split the message, or send to fewer recipients. |
+| `email.admission_refused` | 409 | no | no | `ask_operator` | The runtime refused to queue the send for a reason with no code of its own. Nothing was sent; the message stays recorded and is ended email.not_admitted after 24 hours. | Contact support with the request_id. |
+| `email.operation_not_found` | 404 | no | no | `fix_request` | No email operation with this job id for the tenant. | Check job_id and tenant_id. |
+| `email.message_not_found` | 404 | no | no | `fix_request` | No message with this external_ref on this connection for the tenant. | Check external_ref and connection_id. |
+
+## Privacy and retention
+
+- The runtime keeps the subject, addresses and body of a sent message so a
+  retry can send exactly the same message. They are removed 90 days after the
+  send ended, or 90 days after the mailbox was disconnected; ids and status
+  stay. After that, `sent()` answers `content_removed: true` with the subject
+  and addresses `null`.
+- Logs and the activity feed never contain a subject, body or address.
+- On request, support can remove a tenant's stored message content at once.

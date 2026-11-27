@@ -4,6 +4,14 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+## 1.16.0 (2026-11-27)
+
+- Requires `ezee/integration-runtime-sdk` 1.16.0 or later.
+- `IntegrationRuntime::email()` (PHP SDK `Email`): connect one person's
+  Gmail mailbox and send email from it, at most once, with `waitFor()` and
+  `decisionFor()` for results. `docs/email.md` covers the steps, fields,
+  results and errors.
+
 ## 1.15.0 (2026-11-26)
 
 - Requires `ezee/integration-runtime-sdk` 1.15.0 or later: `calendar()` and

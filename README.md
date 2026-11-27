@@ -113,6 +113,9 @@ same code for Google Meet, Teams and Zoom):
 Calendars (`IntegrationRuntime::calendar()`: connect one person's calendar,
 read their calendars and events, write events and read free/busy, the same
 code for Google Calendar and Outlook): [`docs/calendar.md`](docs/calendar.md).
+Email (`IntegrationRuntime::email()`: connect one person's mailbox and send
+from it at most once; Gmail today, with the same code for later providers):
+[`docs/email.md`](docs/email.md).
 A working version of all of this, as drop-in files for a Laravel 12/13 app
 (connect, onboarding, an outbox, result and document-state listeners), is in
 [`examples/laravel-erp`](https://github.com/Guruaujla/ire-laravel/tree/main/examples/laravel-erp).
@@ -158,7 +161,9 @@ covers both (run `composer update ezee/integration-runtime-sdk`). From 1.7.0
 it requires the SDK at `^1.7.0`, which adds `Connections::disconnect()` (see
 [`docs/accounting-erp-screens.md`](docs/accounting-erp-screens.md#1-accounting-connection)).
 From 1.15.0 it requires the SDK at `^1.15.0`, which adds `Calendar` and
-`Meetings` for `calendar()` and `meetings()`.
+`Meetings` for `calendar()` and `meetings()`. From 1.16.0 it requires the
+SDK at `^1.16.0`, which adds `Email::connect()`, `waitFor()` and
+`decisionFor()` for `email()`.
 
 Each `SyncJob*` event has `tenantId`, `jobId`, `status`, `operationKey`,
 `externalObjectId`, `lastErrorCode`, `source` (`webhook` or `poll`) and `job`.

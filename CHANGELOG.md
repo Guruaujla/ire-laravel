@@ -4,6 +4,10 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+- `IntegrationRuntime::email()->uploadAttachment()` and
+  `uploadAttachmentFile()` (needs the PHP SDK release with them);
+  `docs/email.md` covers attachments.
+
 ## 1.16.0 (2026-11-27)
 
 - Requires `ezee/integration-runtime-sdk` 1.16.0 or later.

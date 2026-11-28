@@ -11,8 +11,9 @@ fields. They never carry provider ids or raw headers.
 
 Gmail sending is live. `GET /v1/email/providers` lists the operations
 switched on (`operations_enabled`); show the connect button only when a
-provider is `enabled`. Reading mail, attachments and Microsoft 365 come in
-later releases.
+provider is `enabled`. Attachments are supported (see
+[Attachments](#attachments)). Reading mail and Microsoft 365 come in later
+releases.
 
 > **Google verification in progress.** Until Google finishes reviewing the
 > send permission, Google shows people an "unverified app" warning when they
@@ -104,13 +105,18 @@ Each provider in `GET /v1/email/providers` has:
 | `push` | New mail is pushed as webhooks (later release) |
 | `reply` | A reply can join the conversation in the sender's mailbox |
 | `reply_threading` | `provider`: a reply joins the sender's provider thread (`reply.thread_id`, or a reply to a message sent here). `headers_only`: replies thread by `In-Reply-To`/`References` only |
-| `attachments` | Attachments can be sent (later release) |
+| `attachments` | Attachments can be sent (see [Attachments](#attachments)) |
+| `inline_attachments` | An attachment can be shown inside the HTML body (`content_id`) |
+| `max_message_bytes` | The largest message, as sent: headers, bodies and attachments after base64 encoding (about 4/3 of the file sizes) |
+| `max_attachment_bytes` | The largest single upload (the largest file that fits in one message) |
 | `personal_accounts` | Personal (consumer) accounts can connect |
 | `max_recipients` | The most recipients one message may name |
 
-Gmail today: `send` and `reply` true, `reply_threading` `provider`,
-`send_mode` `at_most_once`, `read`, `push` and `attachments` false,
-`personal_accounts` true, `max_recipients` 500.
+Gmail today: `send`, `reply`, `attachments` and `inline_attachments` true,
+`reply_threading` `provider`, `send_mode` `at_most_once`, `read` and `push`
+false, `personal_accounts` true, `max_recipients` 500, `max_message_bytes`
+35,000,000 (Gmail's 35 MB) and `max_attachment_bytes` 25,528,989 (about
+25 MB, Gmail's attachment size).
 
 Each connection has its own `capabilities` (read these for that mailbox; the
 provider's are the best case), `granted_capabilities` (what the person
@@ -187,6 +193,38 @@ Rules:
 - To reply in the same conversation, see [Replies](#replies).
 - No custom headers.
 
+## Attachments
+
+Upload each file first, then name it in the message.
+
+1. `POST /v1/email/attachments?tenant_id=…&connection_id=…` with the file's
+   bytes as the body, its media type as `Content-Type`, and `Content-Length`
+   (SDK: `uploadAttachment()` or `uploadAttachmentFile()`). The answer is
+   `201` with `attachment_ref`, `size`, `sha256` and `expires_at`.
+2. Send with `message.attachments`:
+
+```json
+"attachments": [
+  { "attachment_ref": "att_…", "filename": "invoice-1042.pdf" },
+  { "attachment_ref": "att_…", "filename": "logo.png", "content_id": "logo" }
+]
+```
+
+- `filename` is what the recipient sees (any language; encoded for you).
+  `content_type` overrides the upload's media type.
+- `content_id` makes the file inline: show it in `html` with
+  `<img src="cid:logo">`. Leave it out for an ordinary attachment.
+- An upload belongs to one connection and can be used by any number of its
+  messages for 24 hours after the upload. A message copies the file when it is
+  sent, so the upload expiring later never affects it.
+- The whole message must fit `max_message_bytes`; a larger one is refused
+  `413 email.message_too_large` and nothing is stored. A larger upload is
+  refused `413 email.attachment_too_large`.
+- An unknown, expired or unfinished `attachment_ref` is refused
+  `409 email.attachment_not_found`: upload the file again.
+- The same `idempotency_key` with a different set of attachments is
+  `409 email.idempotency_conflict`.
+
 ## Replies
 
 A reply threads in two places: the recipient's mail app (by the `In-Reply-To`
@@ -221,8 +259,9 @@ The runtime adds no limits of its own beyond what the request size needs:
   minute). Sends over that pace wait and are retried for you for a few
   minutes. A send still waiting after that, or one Gmail itself throttles,
   ends `email.provider_rate_limited` with nothing sent.
-- `text` and `html` together at most 512 KB, because the runtime stores the
-  message for safe retries.
+- `text` and `html` together at most 512 KB, and the request itself at most
+  about 1 MB (attachments are uploaded separately, so they do not count).
+- Attachments: the provider's own message size (`max_message_bytes`).
 - `/v1` requests are rate limited per app (`429 email.rate_limited`, honor
   `Retry-After`).
 
@@ -283,16 +322,30 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
 | `email.retry_of_not_retryable` | 409 | no | no | `fix_request` | retry_of names a message that is still sending or was submitted; only a send_uncertain or failed message may be sent again. | Wait for the earlier send to finish, or do not send it again. |
 | `email.retry_of_already_retried` | 409 | no | no | `fix_request` | retry_of names a message that was already sent again. | Retry the latest attempt instead. |
 | `email.too_many_recipients` | 400 | no | no | `fix_request` | The message names more recipients than this provider accepts (max_recipients). | Split the message, or send to fewer recipients. |
+| `email.message_too_large` | 413 | no | no | `fix_request` | The message as sent (headers, bodies and attachments after base64 encoding) is larger than this provider accepts (max_message_bytes). Nothing was stored. | Send fewer or smaller attachments, or a link to the file instead. |
+| `email.attachment_not_found` | 409 | no | no | `fix_request` | An attachment_ref is not an upload on this connection, has expired (24 hours after the upload), or did not finish uploading. Nothing was stored. | Upload the file again with POST /v1/email/attachments and use the new attachment_ref. |
+| `email.attachments_unsupported` | 409 | no | no | `fix_request` | This connection's provider does not send attachments (capabilities.attachments is false). | Send the message without attachments, or a link to the file instead. |
+| `email.attachment_too_large` | 413 | no | no | `fix_request` | The upload is larger than one message of this provider can carry (max_attachment_bytes). Nothing was stored. | Send a smaller file, or a link to the file instead. |
+| `email.attachment_length_required` | 411 | no | no | `fix_request` | The upload had no Content-Length header. | Send the file's bytes as the request body with Content-Length (the SDK does this). |
 | `email.admission_refused` | 409 | no | no | `ask_operator` | The runtime refused to queue the send for a reason with no code of its own. Nothing was sent; the message stays recorded and is ended email.not_admitted after 24 hours. | Contact support with the request_id. |
 | `email.operation_not_found` | 404 | no | no | `fix_request` | No email operation with this job id for the tenant. | Check job_id and tenant_id. |
 | `email.message_not_found` | 404 | no | no | `fix_request` | No message with this external_ref on this connection for the tenant. | Check external_ref and connection_id. |
 
 ## Privacy and retention
 
-- The runtime keeps the subject, addresses and body of a sent message so a
-  retry can send exactly the same message. They are removed 90 days after the
-  send ended, or 90 days after the mailbox was disconnected; ids and status
-  stay. After that, `sent()` answers `content_removed: true` with the subject
-  and addresses `null`.
+- The message as sent (its body and attachments) is stored only until the
+  send ends, then deleted (within about an hour). An uploaded file is deleted
+  24 hours after the upload.
+- The subject, addresses and file names of a sent message are kept so
+  `sent()` can show them. They are removed 90 days after the send ended, or
+  90 days after the mailbox was disconnected; ids and status stay. After
+  that, `sent()` answers `content_removed: true` with the subject, addresses
+  and attachments `null`.
 - Logs and the activity feed never contain a subject, body or address.
-- On request, support can remove a tenant's stored message content at once.
+- On request, support can remove a tenant's stored message content and
+  uploads at once.
+- A team inbox (`support@`): connect it once, under one `principal_ref` for
+  the mailbox (for example `mailbox:support`). Connecting the same mailbox
+  again under a second `principal_ref` is refused (`reason=grant_already_exists`
+  on the return URL). Gmail delegated mailboxes and Google Groups cannot be
+  connected.

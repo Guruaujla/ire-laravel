@@ -85,12 +85,18 @@ To disconnect, send `POST /v1/connections/{id}/disconnect` with
 runtime's tokens; the app stays listed in the person's Google account
 (myaccount.google.com/permissions) until they remove it there.
 
-**Team inboxes.** One Google account connects under one `principal_ref`. A
-second `principal_ref` on the same Google account is refused (the person
-returns to your `return_url` with `reason=grant_already_exists`). For a shared
-address such as support@, connect that account once under a mailbox id of
-your own, for example `principal_ref` `mailbox:support`, and let your users
-send through that connection. Gmail delegated mailboxes and Google Groups
+**Team inboxes.** A Google account has one connection per tenant. When a
+second person connects a mailbox the tenant already has (for example a shared
+support@ address), the person returns to your `return_url` with
+`status=failed`, `reason=grant_already_exists` and `connection_id` set to the
+existing connection. Store that `connection_id` for the second person too and
+send through it; nothing about the connection changes. Check its `status`
+(`GET /v1/connections/{id}`): if it is not `connected` (for example the first
+person is still finishing consent, or it was disconnected), reconnect it with
+the `principal_ref` it was first connected under. Sending is authorized per
+connection, not per person, so everyone you give that id to sends as that
+mailbox. On a first connect, the `connection_id` returned when you started the
+second connect is never created. Gmail delegated mailboxes and Google Groups
 inboxes cannot be connected.
 
 ## Capabilities
@@ -344,8 +350,7 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
 - Logs and the activity feed never contain a subject, body or address.
 - On request, support can remove a tenant's stored message content and
   uploads at once.
-- A team inbox (`support@`): connect it once, under one `principal_ref` for
-  the mailbox (for example `mailbox:support`). Connecting the same mailbox
-  again under a second `principal_ref` is refused (`reason=grant_already_exists`
-  on the return URL). Gmail delegated mailboxes and Google Groups cannot be
-  connected.
+- A team inbox (`support@`): it has one connection per tenant. A second
+  person connecting it gets the existing `connection_id` on the return URL
+  (with `reason=grant_already_exists`); use that connection for them too.
+  Gmail delegated mailboxes and Google Groups cannot be connected.

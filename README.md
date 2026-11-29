@@ -163,7 +163,8 @@ it requires the SDK at `^1.7.0`, which adds `Connections::disconnect()` (see
 From 1.15.0 it requires the SDK at `^1.15.0`, which adds `Calendar` and
 `Meetings` for `calendar()` and `meetings()`. From 1.16.0 it requires the
 SDK at `^1.16.0`, which adds `Email::connect()`, `waitFor()` and
-`decisionFor()` for `email()`.
+`decisionFor()` for `email()`. From 1.17.0 it requires the SDK at
+`^1.17.0`, which adds email attachments and `connectResult()`.
 
 Each `SyncJob*` event has `tenantId`, `jobId`, `status`, `operationKey`,
 `externalObjectId`, `lastErrorCode`, `source` (`webhook` or `poll`) and `job`.

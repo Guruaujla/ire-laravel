@@ -2,10 +2,12 @@
 
 Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
-## Unreleased (1.17.0 draft)
+## Unreleased
 
-- Requires `ezee/integration-runtime-sdk` 1.17.0 once released (attachments
-  and `connectResult()`).
+## 1.17.0 (2026-11-29)
+
+- Requires `ezee/integration-runtime-sdk` 1.17.0 or later (attachments and
+  `connectResult()`).
 - `IntegrationRuntime::email()->uploadAttachment()` and
   `uploadAttachmentFile()` (needs the PHP SDK release with them);
   `docs/email.md` covers attachments.

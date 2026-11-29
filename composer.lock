@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "95186fdd8516b2b48e3bc5e951c47254",
+    "content-hash": "2200f8bccb947d2f39b3a0e05037ee30",
     "packages": [
         {
             "name": "brick/math",
@@ -513,11 +513,11 @@
         },
         {
             "name": "ezee/integration-runtime-sdk",
-            "version": "1.16.0",
+            "version": "1.17.0",
             "dist": {
                 "type": "path",
                 "url": "../php",
-                "reference": "eab64cf11f2b2364887d3955274664fd264fdd2c"
+                "reference": "bbcc565074dbf5790c73404118e59ccff717f629"
             },
             "require": {
                 "php": ">=8.2",

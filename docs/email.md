@@ -12,19 +12,34 @@ fields. They never carry provider ids or raw headers.
 Gmail sending is live. `GET /v1/email/providers` lists the operations
 switched on (`operations_enabled`); show the connect button only when a
 provider is `enabled`. Attachments are supported (see
-[Attachments](#attachments)). Reading mail and Microsoft 365 come in later
-releases.
+[Attachments](#attachments)).
 
-> **Google verification in progress.** Until Google finishes reviewing the
-> send permission, Google shows people an "unverified app" warning when they
-> connect (they can continue), only accounts invited as test users can
-> connect, and a connection lasts 7 days: after that sends end
-> `email.reconnect_required` and the person connects again.
+Not available yet:
+
+- Microsoft 365 and Outlook mailboxes cannot connect yet. A customer on
+  Microsoft 365 can send from a Gmail or Google Workspace mailbox for now.
+- Reading mail, new-mail webhooks and bounce detection are not available yet
+  (for Gmail or any other provider).
+
+> **Google Testing mode.** Until Google finishes verifying the send
+> permission, the Google app behind Gmail connections is in Testing mode:
+>
+> - Only Google accounts invited as test users can connect. There are at most
+>   100 test users, and Gmail, Google Calendar and Google Meet share them.
+>   Ask support to invite an account before that person connects.
+> - Anyone else sees Google's "Access blocked" page and never comes back to
+>   your app. The connect session stays `pending` and then `expired` (see
+>   [Connect callback](#connect-callback)), so treat a session that is still
+>   `pending` after a few minutes as "did not finish".
+> - Invited people see an "unverified app" warning (they can continue).
+> - A connection lasts 7 days. After that, sends end
+>   `email.reconnect_required` and the person connects again.
 
 ## Steps
 
 1. Sign every `/v1` request. Use an SDK: PHP (`Email`) or the Laravel
-   package (`IntegrationRuntime::email()`).
+   package (`IntegrationRuntime::email()`). See [SDK versions](#sdk-versions)
+   for the version each feature needs.
 2. Register or resolve the runtime `tenant_id` (`POST /v1/tenants`).
 3. Connect each person's mailbox (see [Send email from Gmail](#send-email-from-gmail)).
 4. `GET /v1/email/providers?tenant_id=…` returns each provider's capabilities
@@ -53,10 +68,15 @@ or personal Gmail).
 
    `principal_ref` is your own id for the person. Connecting the same
    `principal_ref` again reconnects their mailbox instead of adding one. The
-   answer's `connection_id` is reserved for this person right away.
+   answer's `connection_id` is reserved for this person right away. Store the
+   answer's `session_id` against the person who started it.
 2. Send the person to `authorize_url`. Google asks them to allow "Send email on
    your behalf". They must leave that box ticked.
-3. After they return, `GET /v1/email/providers` lists the connection with
+3. When they come back to your `return_url`, confirm the outcome from your
+   server with `GET /v1/connections/connect-session/{session_id}` (see
+   [Connect callback](#connect-callback)). Never trust `connection_id` from
+   the URL.
+4. `GET /v1/email/providers` lists the connection with
    `mailbox` (their address), `status` `connected` and
    `granted_capabilities.send`. If `send` is `false`, they unticked the box:
    ask them to connect again. A connection whose sign-in ended stays in the
@@ -67,7 +87,14 @@ PHP (Laravel: `IntegrationRuntime::email()`):
 
 ```php
 $session = $email->connect($tenantId, 'user-123', $returnUrl, $state, principalLabel: 'Front desk');
-// redirect to $session['authorize_url']; later:
+// store $session['session_id'] with the user, redirect to $session['authorize_url'].
+// On return (after checking $state):
+$result = $email->connectResult($tenantId, $storedSessionId);
+if ($result['connection_id'] !== null && $result['principal_ref'] === 'user-123'
+    && ($result['status'] === 'completed' || $result['reason'] === 'grant_already_exists')) {
+    // store $result['connection_id'] for this user
+}
+// later:
 $email->disconnect($tenantId, $connectionId, $disconnectKey);
 ```
 
@@ -85,19 +112,118 @@ To disconnect, send `POST /v1/connections/{id}/disconnect` with
 runtime's tokens; the app stays listed in the person's Google account
 (myaccount.google.com/permissions) until they remove it there.
 
-**Team inboxes.** A Google account has one connection per tenant. When a
-second person connects a mailbox the tenant already has (for example a shared
-support@ address), the person returns to your `return_url` with
-`status=failed`, `reason=grant_already_exists` and `connection_id` set to the
-existing connection. Store that `connection_id` for the second person too and
-send through it; nothing about the connection changes. Check its `status`
-(`GET /v1/connections/{id}`): if it is not `connected` (for example the first
-person is still finishing consent, or it was disconnected), reconnect it with
-the `principal_ref` it was first connected under. Sending is authorized per
-connection, not per person, so everyone you give that id to sends as that
-mailbox. On a first connect, the `connection_id` returned when you started the
-second connect is never created. Gmail delegated mailboxes and Google Groups
-inboxes cannot be connected.
+## Connect callback
+
+After Google, the browser comes back to your `return_url` with these query
+parameters:
+
+| Parameter | Value |
+|---|---|
+| `status` | `connected`, `already_connected` (the same consent finished twice) or `failed` |
+| `connection_id` | The connection, on success. On `failed` with `grant_already_exists`, the existing mailbox connection |
+| `reason` | On `failed` only: why (table below) |
+| `state` | Your own `state`, if you sent one: check it matches what you stored |
+
+The `return_url` origin (scheme and host) must be registered under Return URLs
+on your app page in the Console. Otherwise starting the connect session is
+refused with `400 connect.return_url_not_allowed`.
+
+**These parameters are not signed.** The person in the browser can change
+them, for example to name another mailbox connection in the tenant. Before
+you store a connection for a person, confirm the outcome from your server:
+
+```json
+GET /v1/connections/connect-session/{session_id}?tenant_id=…
+{
+  "session_id": "…",
+  "provider_key": "google-mail",
+  "status": "failed",
+  "reason": "grant_already_exists",
+  "connection_id": "…",
+  "principal_ref": "user-456",
+  "expires_at": 1764400000
+}
+```
+
+Use the `session_id` you stored when you started the session for that person,
+not one from the URL, and check `principal_ref` is that person. SDK:
+`connectResult()` (PHP and Laravel), `Connections.result()` (TypeScript and
+Python).
+
+- `status`: `pending` (the person has not finished, or never came back),
+  `completed`, `failed` or `expired`. A session that is still `pending` past
+  `expires_at` reads `expired`: start a new one.
+- `reason`: for `failed`, the same value the URL carried; `null` otherwise.
+- `connection_id`: on `completed`, the person's connection. On `failed` with
+  `grant_already_exists`, the tenant's existing connection for that mailbox
+  (see [Team inboxes](#team-inboxes)). `null` otherwise.
+- An unknown session id, or one from another tenant, answers
+  `404 connect_session.not_found`.
+
+This read works the same for every provider (accounting, calendar, meetings,
+email).
+
+Failure reasons for a mailbox connect, and what to tell the person:
+
+| `reason` | Meaning | Tell the person |
+|---|---|---|
+| `access_denied` | They cancelled at Google, or their Google Workspace admin blocked the app | "You cancelled the connection, or your administrator blocked it. Try again, or ask your administrator to allow the app." |
+| `principal_mismatch` | They signed in with a different Google account than the one this connection uses (see [A person leaves or switches account](#a-person-leaves-or-switches-account)) | "Sign in with the account you connected before, or disconnect it first to switch accounts." |
+| `account_changed` | The Google account changed during the connect | "Connect again with the account you want to use." |
+| `grant_already_exists` | That mailbox is already connected in this tenant by someone else. With `connection_id`, use that connection (see [Team inboxes](#team-inboxes)). Without it, the mailbox belongs to another person here | "This mailbox is already connected." |
+| `refresh_token_required` | Google did not give a lasting sign-in | "Remove the app under your Google account's third-party access, then connect again." |
+| `callback_in_progress` | The same consent is still finishing (for example a second tab). The session read stays `pending` | Wait a moment, then read the session again |
+| `tenant_inactive`, `connection_changed`, `provider_error` | Something went wrong while connecting | "Something went wrong while connecting. Try again in a few minutes." |
+
+If the person unticked "Send email on your behalf", the connect still
+completes; `granted_capabilities.send` is `false` (ask them to connect again).
+
+## Team inboxes
+
+A Google account has one connection per tenant. Connect a shared mailbox (for
+example support@) once, under a mailbox id of your own such as
+`principal_ref` `mailbox:support`, not under one person's id. Then the
+connection does not depend on that person: anyone who knows the mailbox's
+Google sign-in can reconnect it later with the same `principal_ref`. In your
+product, give each team member access to that `connection_id`; they do not
+need to connect themselves.
+
+If a team member connects the mailbox anyway, the connect fails with
+`reason=grant_already_exists` and the [session read](#connect-callback)
+returns the existing `connection_id`. Use that connection for them too;
+nothing about it changes. Do not send members through connect again and
+again: each try makes Google issue a new sign-in for the mailbox, and Google
+keeps only a limited number per account, so many tries can end the stored
+one (`reconnect_required`).
+
+- Check the connection's `status` (`GET /v1/connections/{id}`). If it is not
+  `connected` (for example its first connect is still finishing, or it was
+  disconnected), reconnect it with the `principal_ref` it was first connected
+  under.
+- Sending is authorized per connection, not per person: everyone you give the
+  id to sends as that mailbox.
+- Disconnecting the mailbox, from anyone's screen, disconnects it for
+  everyone using it. So does a support request to remove its stored content.
+- On a first connect by a second person, the `connection_id` returned when
+  that connect started is never created.
+- Gmail delegated mailboxes and Google Groups inboxes cannot be connected.
+
+## A person leaves or switches account
+
+A connection stays bound to the Google account that connected it. While it is
+connected, or only needs a reconnect, signing in with another Google account
+fails with `reason=principal_mismatch`.
+
+- **Someone leaves the company:** disconnect their connection
+  (`POST /v1/connections/{id}/disconnect`, SDK `disconnect()`). Their sent
+  messages stay readable with `sent()` for 90 days. A team inbox connected
+  under a mailbox id (`mailbox:support`) is not affected.
+- **Switch a person to another Google account:** disconnect first, then
+  connect again with the same `principal_ref` and sign in with the other
+  account. The same `connection_id` now sends from that account.
+- If the other account is already connected for someone else in the tenant,
+  the connect fails with `reason=grant_already_exists` (see
+  [Team inboxes](#team-inboxes)).
 
 ## Capabilities
 
@@ -228,8 +354,11 @@ Upload each file first, then name it in the message.
   refused `413 email.attachment_too_large`.
 - An unknown, expired or unfinished `attachment_ref` is refused
   `409 email.attachment_not_found`: upload the file again.
-- The same `idempotency_key` with a different set of attachments is
-  `409 email.idempotency_conflict`.
+- The same `idempotency_key` with different attachments (other bytes, file
+  names, content types or `content_id`s) is `409 email.idempotency_conflict`.
+  A retry that uploaded the same file again (a new `attachment_ref` with the
+  same bytes), or that spells out the upload's own `content_type`, is the
+  same request and replays.
 
 ## Replies
 
@@ -241,7 +370,12 @@ thread).
   `reply.internet_message_id`, or its `provider_message_id` as
   `reply.provider_message_id`. The runtime fills in the whole `References`
   chain and joins the same thread in the sender's mailbox.
-- **Replying to a message you received:** pass its Message-ID header as
+- **Replying to a customer's reply** (your app cannot read mail yet): reply
+  to your own sent message instead. Pass its `provider_message_id` as
+  `reply.provider_message_id` and keep the subject `Re: …`. The reply joins
+  the same conversation in the sender's mailbox and in the customer's mail
+  app.
+- **Replying to a message you received** (when you have its headers): pass its Message-ID header as
   `reply.internet_message_id`, its `References` header ids as
   `reply.references` (oldest first, at most 20), and, to join the sender's
   thread, its provider thread id as `reply.thread_id`. Without
@@ -261,15 +395,23 @@ The runtime adds no limits of its own beyond what the request size needs:
 - Gmail: about 2,000 messages a day per Google Workspace mailbox and 500 a
   day per personal Gmail account; 500 recipients per message. A mailbox that
   hits its daily limit ends sends `email.provider_limit`.
-- Sends from one mailbox are paced to Gmail's per-user rate (about 60 a
-  minute). Sends over that pace wait and are retried for you for a few
+- Sends from one mailbox are paced to Gmail's per-user rate (at most about
+  60 a minute). Sends over that pace wait and are retried for you for a few
   minutes. A send still waiting after that, or one Gmail itself throttles,
   ends `email.provider_rate_limited` with nothing sent.
+- Expect about 20 sends a minute from one mailbox in practice. A burst of
+  more than about 70 messages from one mailbox can end some of them
+  `email.provider_rate_limited`: queue bulk sends and spread them out.
+- `POST /v1/email/operations` waits up to about 10 seconds for the provider.
+  The first answer is often `202` (still sending): poll it, or send from a
+  queued job (see [Laravel queued job](#laravel-queued-job)) rather than
+  during a web request.
 - `text` and `html` together at most 512 KB, and the request itself at most
   about 1 MB (attachments are uploaded separately, so they do not count).
 - Attachments: the provider's own message size (`max_message_bytes`).
-- `/v1` requests are rate limited per app (`429 email.rate_limited`, honor
-  `Retry-After`).
+- `/v1` requests are limited to 3,000 a minute per app, shared by all its
+  tenants. Over that, the answer is `429 rate_limit.quota_exceeded`: wait for
+  `Retry-After`, then retry with the same `idempotency_key`.
 
 ## Results
 
@@ -294,6 +436,87 @@ only once (retry the latest attempt if that one also fails).
 
 `GET /v1/email/connections/{id}/sent/{external_ref}` reads a message you sent
 (SDK: `sent()`), for example after your own request timed out.
+
+## Webhooks
+
+Send results are poll only: there is no webhook when a send finishes. Poll
+`polling_url` (SDK `waitFor()`) or read `sent()`.
+
+The [connection events](webhooks.html#connection) cover mailboxes too:
+`connection.reconnect_required` (the mailbox's sign-in stopped working: ask
+the person to reconnect), `connection.connected` and
+`connection.disconnected`. They are sent only to webhooks that list them.
+Laravel fires `ConnectionReconnectRequired` for the first.
+
+## Laravel queued job
+
+Send from a queued job so a slow provider never holds a web request. A retry
+of the job uploads the file again and sends with the same `external_ref`: the
+same bytes and fields replay the first send and never send twice.
+
+```php
+use Ezee\IntegrationRuntime\Email;
+use Ezee\IntegrationRuntime\Laravel\Facades\IntegrationRuntime;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+
+final class SendInvoiceEmail implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 5;
+
+    public function __construct(
+        public string $tenantId,
+        public string $connectionId,
+        public int $invoiceId,
+    ) {}
+
+    public function handle(): void
+    {
+        $email = IntegrationRuntime::email();
+        $upload = $email->uploadAttachmentFile(
+            $this->tenantId, $this->connectionId, storage_path("invoices/{$this->invoiceId}.pdf"),
+        );
+        $status = $email->send($this->tenantId, $this->connectionId, null, [
+            'external_ref' => "invoice-{$this->invoiceId}-email-1",
+            'to' => [['email' => 'customer@example.com']],
+            'subject' => "Your invoice {$this->invoiceId}",
+            'text' => 'Your invoice is attached.',
+            'attachments' => [
+                ['attachment_ref' => $upload['attachment_ref'], 'filename' => "invoice-{$this->invoiceId}.pdf"],
+            ],
+        ]);
+        if (! Email::isFinished($status)) {
+            $status = $email->waitFor($this->tenantId, $status['job_id'], timeoutSeconds: 60);
+        }
+        if (! Email::isFinished($status)) {
+            $this->release(60); // still sending: the retry replays it
+            return;
+        }
+        // Record $status['message']['status'] and Email::decisionFor($status).
+    }
+}
+```
+
+The retry replays only if the file has the same bytes. A PDF rendered again
+can differ (for example a timestamp inside it) and then the retry is
+`409 email.idempotency_conflict`: render it once and keep the file with the
+job, or read `sent()` with the `external_ref` first to see whether the first
+try was recorded.
+
+React to a mailbox that needs a reconnect:
+
+```php
+use Ezee\IntegrationRuntime\Laravel\Events\ConnectionReconnectRequired;
+use Illuminate\Support\Facades\Event;
+
+Event::listen(function (ConnectionReconnectRequired $e) {
+    if ($e->providerKey === 'google-mail') {
+        // show "Reconnect your mailbox" to the person who owns $e->connectionId
+    }
+});
+```
 
 ## Errors
 
@@ -348,9 +571,20 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
   that, `sent()` answers `content_removed: true` with the subject, addresses
   and attachments `null`.
 - Logs and the activity feed never contain a subject, body or address.
-- On request, support can remove a tenant's stored message content and
-  uploads at once.
-- A team inbox (`support@`): it has one connection per tenant. A second
-  person connecting it gets the existing `connection_id` on the return URL
-  (with `reason=grant_already_exists`); use that connection for them too.
-  Gmail delegated mailboxes and Google Groups cannot be connected.
+- On request, support can remove a tenant's stored message content at once.
+  Uploaded file bytes are removed within 24 hours of that request.
+- A team inbox (`support@`) has one connection per tenant, so removing its
+  content or disconnecting it affects everyone who uses it (see
+  [Team inboxes](#team-inboxes)).
+
+## SDK versions
+
+| Feature | PHP SDK and Laravel package |
+|---|---|
+| Connect, send, `waitFor()`, `decisionFor()`, `sent()` | 1.16.0 or later |
+| Attachments (`uploadAttachment()`, `uploadAttachmentFile()`) | 1.17.0 or later |
+| `connectResult()` (signed connect outcome) | 1.17.0 or later |
+
+With an older SDK, call the endpoint directly with a signed request. The
+TypeScript and Python SDKs have `Connections.result()` and the error
+decisions, but no Email client yet.

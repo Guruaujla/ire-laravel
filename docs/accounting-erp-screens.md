@@ -82,6 +82,14 @@ this. Without the fourth argument `start()` connects QuickBooks; offer one
 **Connect** button per provider the app is configured for (see
 `providers`).
 
+**Reconnect** answers `connection.reconnect_required`:
+`connections()->reconnect($tenantId, $connectionId, $returnUrl, $state)`. It
+is `start()` for the connection's own provider, and the connection keeps its
+`connection_id`. The customer must pick the same company or organisation
+(another one fails with `account_changed`; disconnect first to change it).
+Every mapping and customer, item and tax code binding stays usable after a
+reconnect to the same company, so there is nothing to bind again.
+
 **One provider per customer.** If the customer already has a connection to
 a different accounting provider that is not disconnected (including one that
 needs a reconnect), `start` throws `accounting.connection_exists`. The

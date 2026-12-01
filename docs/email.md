@@ -37,8 +37,8 @@ Not available yet:
 
 ## Steps
 
-1. Sign every `/v1` request. Use an SDK: PHP (`Email`) or the Laravel
-   package (`IntegrationRuntime::email()`). See [SDK versions](#sdk-versions)
+1. Sign every `/v1` request. Use an SDK: PHP (`Email`), the Laravel
+   package (`IntegrationRuntime::email()`), TypeScript or Python (`Email`). See [SDK versions](#sdk-versions)
    for the version each feature needs.
 2. Register or resolve the runtime `tenant_id` (`POST /v1/tenants`).
 3. Connect each person's mailbox (see [Send email from Gmail](#send-email-from-gmail)).
@@ -97,6 +97,32 @@ if ($result['connection_id'] !== null && $result['principal_ref'] === 'user-123'
 // later:
 $email->disconnect($tenantId, $connectionId, $disconnectKey);
 ```
+
+TypeScript:
+
+```ts
+const email = new Email(client);
+const session = await email.connect(tenantId, "user-123", returnUrl, state, {
+  principalLabel: "Front desk",
+});
+// On return (after checking state):
+const result = await email.connectResult(tenantId, storedSessionId);
+// later:
+await email.disconnect(tenantId, connectionId, disconnectKey);
+```
+
+Python:
+
+```python
+email = Email(client)
+session = email.connect(tenant_id, "user-123", return_url, state, principal_label="Front desk")
+# On return (after checking state):
+result = email.connect_result(tenant_id, stored_session_id)
+# later:
+email.disconnect(tenant_id, connection_id, disconnect_key)
+```
+
+Check `result` exactly as in the PHP example before you store the connection.
 
 The runtime asks Google only for permission to send (`gmail.send`) and the
 person's address. It cannot read their mail.
@@ -269,7 +295,7 @@ POST /v1/email/operations
     "cc": [],
     "bcc": [],
     "reply_to": [{ "email": "billing@your-company.example" }],
-    "from": { "name": "Ana from Maple Dental" },
+    "from": { "name": "Ana from Maple Dental", "email": "billing@maple-dental.example" },
     "subject": "Your invoice 1042",
     "text": "Hello Ana, …",
     "html": "<p>Hello Ana, …</p>"
@@ -298,6 +324,35 @@ if (!Email::isFinished($status)) {
 }
 ```
 
+TypeScript:
+
+```ts
+let status = await email.send(tenantId, connectionId, null, {
+  external_ref: "invoice-1042-email-1",
+  to: [{ email: "customer@example.com", name: "Ana Lopez" }],
+  subject: "Your invoice 1042",
+  text: "Hello Ana, …",
+});
+if (!Email.isFinished(status)) {
+  status = await email.waitFor(tenantId, String(status.job_id), { timeoutSeconds: 60 });
+}
+const decision = Email.isFinished(status) ? Email.decisionFor(status) : null;
+```
+
+Python:
+
+```python
+status = email.send(tenant_id, connection_id, None, {
+    "external_ref": "invoice-1042-email-1",
+    "to": [{"email": "customer@example.com", "name": "Ana Lopez"}],
+    "subject": "Your invoice 1042",
+    "text": "Hello Ana, …",
+})
+if not Email.is_finished(status):
+    status = email.wait_for(tenant_id, status["job_id"], timeout_seconds=60)
+decision = Email.decision_for(status) if Email.is_finished(status) else None
+```
+
 The runtime waits briefly for the provider. `200` means the send finished:
 read `message.status` and `error`. `202` means it is still running: poll
 `polling_url` (`GET /v1/email/operations/{job_id}`; SDK: `waitFor()`).
@@ -318,8 +373,15 @@ Rules:
 - Addresses are plain addresses (`person@example.com`); display names go in
   `name`. Non-English subjects and names are encoded for you, and
   international domains (`ana@exämple.com`) are converted for you.
-- `from.name` sets the sender's display name. The address is always the
-  connected mailbox.
+- `from.name` sets the sender's display name. `from.email` sets the From
+  address; without it the address is the connected mailbox. The runtime
+  checks the address's syntax only and the provider decides whether the
+  mailbox may send as it. Gmail sends from a verified
+  [send-as alias](https://support.google.com/mail/answer/22370) of the
+  account and may replace an unverified alias with the mailbox address; the
+  runtime has send-only access, so it cannot read back which From Gmail
+  used. `from.email` is part of the request, so a same-key retry with a
+  different From answers `409 email.idempotency_conflict`.
 - No line breaks or other control characters in the subject, names,
   addresses or ids.
 - To reply in the same conversation, see [Replies](#replies).
@@ -331,7 +393,8 @@ Upload each file first, then name it in the message.
 
 1. `POST /v1/email/attachments?tenant_id=…&connection_id=…` with the file's
    bytes as the body, its media type as `Content-Type`, and `Content-Length`
-   (SDK: `uploadAttachment()` or `uploadAttachmentFile()`). The answer is
+   (SDK: `uploadAttachment()` or `uploadAttachmentFile()`; Python
+   `upload_attachment()` or `upload_attachment_file()`). The answer is
    `201` with `attachment_ref`, `size`, `sha256` and `expires_at`.
 2. Send with `message.attachments`:
 
@@ -579,12 +642,14 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
 
 ## SDK versions
 
-| Feature | PHP SDK and Laravel package |
-|---|---|
-| Connect, send, `waitFor()`, `decisionFor()`, `sent()` | 1.16.0 or later |
-| Attachments (`uploadAttachment()`, `uploadAttachmentFile()`) | 1.17.0 or later |
-| `connectResult()` (signed connect outcome) | 1.17.0 or later |
+| Feature | PHP SDK and Laravel package | TypeScript and Python SDKs |
+|---|---|---|
+| Connect, send, `waitFor()`, `decisionFor()`, `sent()` | 1.16.0 or later | 0.2.0 or later |
+| Attachments (`uploadAttachment()`, `uploadAttachmentFile()`) | 1.17.0 or later | 0.2.0 or later |
+| `connectResult()` (signed connect outcome) | 1.17.0 or later | 0.2.0 or later |
 
 With an older SDK, call the endpoint directly with a signed request. The
-TypeScript and Python SDKs have `Connections.result()` and the error
-decisions, but no Email client yet.
+TypeScript SDK has no `uploadAttachmentFile()` (it runs in browsers and
+Workers too): read the file and pass its bytes to `uploadAttachment()`.
+Python names follow Python style (`connect_result()`, `wait_for()`,
+`decision_for()`, `upload_attachment()`).

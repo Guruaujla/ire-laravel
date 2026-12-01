@@ -256,7 +256,9 @@ for the provider: `200` when the operation finished (check `status` and
 - `written_event.status`: `creating`, `active`, `deleted` or `failed` (the
   create did not happen: create it again with a new `idempotency_key`).
 - `written_event.event` is the event as the provider's last answer showed it
-  (the same shape as an events read), `null` until the create finishes.
+  (the same shape as an events read), `null` until the create finishes and
+  `null` again once its content was erased (see [Privacy](#privacy) below;
+  `status` and the ids stay).
 - `fields_ignored` lists fields the provider did not apply: a `timezone`
   change sent without new times, `start` or `end` when the provider's answer
   shows another instant than the one sent, or `conference` when a video link
@@ -494,8 +496,12 @@ That event content (title, description, location, times, attendees) is
 erased 90 days after the event is deleted or its write fails, and 90 days
 after the connection is disconnected. The ids stay, so a retry with the same
 `external_ref` still finds the event. After that, reading the written event
-returns `event: null`; the event in Google is not touched. An active event on
-a connected calendar keeps its content. To have a tenant's or a person's
+returns `event: null`; the event in Google is not touched. The stored result
+of each write and the copy of the request it sent are erased with it, so a
+finished write still reads as finished, with no error, and
+`GET /v1/sync-jobs/{id}` shows `result: {"content_redacted": true}` for its
+create or update job. An active event on a connected calendar keeps its
+content. To have a tenant's or a person's
 calendar content erased sooner, ask support. Google's consent
 screen shows the person what the app may access: calendar list (read),
 events (read and write, for event writes) and free/busy.

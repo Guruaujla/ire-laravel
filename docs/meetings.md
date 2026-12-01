@@ -234,6 +234,23 @@ link, meeting code and dial-in numbers, the `title`, `start`, `end` and
 for meetings created before updates shipped), `scheduled_start` and
 `scheduled_end` (what you sent on create), and `update_in_progress`.
 
+### What the runtime keeps, and for how long
+
+A meeting's title and times (`title`, `start`, `end`, `scheduled_start`,
+`scheduled_end`) are erased 90 days after the meeting ended (or its create
+failed), and 90 days after the connection is disconnected. The request you
+sent (which may hold the title) and the runtime's copy of it are erased 90
+days after it finished. After that, reading the meeting returns those fields
+as `null`; the meeting at the provider is not touched. The ids stay:
+`meeting_ref`, your `external_ref`, `provider_meeting_id`, `join_url`,
+`meeting_code`, `dial_in`, `access` and `status`, so a retry with the same
+`external_ref` still finds the meeting and polling an old operation still
+answers. An active meeting on a connected account keeps its content, and so
+does a meeting whose recordings are still being checked (the first 24 hours
+after it). To have a tenant's or a connection's meeting content erased
+sooner, ask support. `external_ref` appears in logs and audit rows, so use an
+opaque id of your own, never a person's name or email address.
+
 ## List meetings
 
 `GET /v1/meetings/connections/{id}/meetings?tenant_id=…` returns the

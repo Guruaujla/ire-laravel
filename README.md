@@ -116,6 +116,11 @@ code for Google Calendar and Outlook): [`docs/calendar.md`](docs/calendar.md).
 Email (`IntegrationRuntime::email()`: connect one person's mailbox and send
 from it at most once; Gmail today, with the same code for later providers):
 [`docs/email.md`](docs/email.md).
+What is live in production, release by release (API, webhooks and SDKs), with
+merged-but-unreleased changes listed separately under "Coming next":
+[`docs/changelog.md`](docs/changelog.md). Read it before new integration work
+and before each of your releases; this package's own version history is in
+[`CHANGELOG.md`](CHANGELOG.md).
 A working version of all of this, as drop-in files for a Laravel 12/13 app
 (connect, onboarding, an outbox, result and document-state listeners), is in
 [`examples/laravel-erp`](https://github.com/Guruaujla/ire-laravel/tree/main/examples/laravel-erp).

@@ -1,0 +1,718 @@
+# Changelog
+
+Changes to the public `/v1` API, its webhooks and the PHP SDK and Laravel
+package, newest first. The API is pre-release (`1.0.0-emitted`): treat `/v1` as
+subject to change until the [stability policy](stability.html) is published.
+Additions never need action from you: new fields, error codes and enum values
+can appear at any time, so tolerate values you do not recognise.
+
+**How to read this page.** Each section headed "Production release" is live in
+production from that date (UTC); build and test against those. Changes that are
+merged but not yet in production are listed only under
+[Coming next](#coming-next-not-in-production-yet) at the end of this page; do
+not rely on them until they move into a production release. Check this page
+whenever you start new integration work, and before each of your own
+releases. Sections dated before 2026-12-01 are grouped by the day a change was
+made; each reached production with the next release after it.
+
+## 2026-12-01: production release
+
+- Meetings: a meeting's title and times are erased 90 days after the meeting
+  ended (or its create failed) and 90 days after the connection is
+  disconnected, or sooner on request through support. A meeting read then
+  returns `title`, `start`, `end`, `scheduled_start` and `scheduled_end` as
+  `null`; ids, the join link, meeting code, dial-in, access and status stay.
+  An active meeting on a connected account is not affected. See
+  [Meetings](meetings.html#what-the-runtime-keeps-and-for-how-long).
+- Email: `message.from.email` sets the From address of a send (default: the
+  connected mailbox). The runtime checks syntax only; Gmail sends from a
+  verified send-as alias and may replace an unverified one with the mailbox
+  address. A same-key retry with a different `from.email` answers
+  `409 email.idempotency_conflict`. See [Send a message](email.html#send-a-message).
+- Calendar: the status link of a write (`polling_url`,
+  `GET /v1/calendar/operations/{job_id}`) now answers the write's status in the
+  rare case where the write was accepted but its job was not recorded against
+  it, instead of `404 calendar.operation_not_found`.
+- Calendar: when an event's content is erased under retention (90 days after
+  it was deleted, its create failed or its connection was disconnected, or
+  sooner on request), the stored result of each write job and the copy of the
+  request are erased too. A finished write then still reads as finished with
+  no error; its event reads `event: null`, and `GET /v1/sync-jobs/{id}` shows
+  `result: {"content_redacted": true}` for its create or update job.
+- Laravel package 1.17.1: allows Guzzle 8
+  (`guzzlehttp/guzzle` `^7.8 || ^8.0`), so it installs on a Laravel 13 app
+  that resolved Guzzle 8.
+- Docs: Xero is available in Production (the environments table said
+  otherwise), and the accounting reference now states how tax is rounded and
+  compared (see [Operations](accounting-operations.html#operations)).
+- Accounting: customer, item and tax code bindings now stay usable after a
+  reconnect to the same QuickBooks company or Xero organisation. Before, they
+  read as unbound (`409 accounting.mapping_missing` with
+  `mapping.state: "unconfirmed"`, or `404 accounting.mapping_not_found`) until
+  bound again. Binding another ERP id to a provider record that is already
+  bound, from before a reconnect or not, now answers
+  `409 accounting.mapping_conflict` (`bound_to_other_record`) instead of
+  moving the record. No action needed; re-binding the same pairs still works.
+- Accounting: an `erp_id` is now kept per provider company, so a customer who
+  switches company can later send the same ERP document to the new company.
+  Reads for an `erp_id` answer for the company the connection holds now.
+  Until a follow-up release turns on that reuse, a write for an `erp_id`
+  the previous company holds ends `accounting.idempotency_conflict` with
+  `provider_detail` `reservation.erp_id_held_by_other_company`, and nothing is
+  sent. A record kept from before companies were stored refuses with
+  `accounting.write_uncertain` and `reason` `company_unknown` (or
+  `provider_detail` `reservation.company_unknown` on a job), and
+  nothing is sent; contact support. Calendar, Meet, Teams and email sends are
+  unchanged. See
+  [Switching company](accounting-erp-screens.html#switching-company).
+
+## 2026-11-29
+
+- Connections: `GET /v1/connections/connect-session/{session_id}` reads the
+  signed outcome of a connect session (`status`, `reason`, `connection_id`,
+  `principal_ref`) for every provider. The return URL's parameters are not
+  signed, so confirm with this read before you store a connection. For a team
+  inbox it returns the existing mailbox connection. See
+  [Connect callback](email.html#connect-callback).
+- Email: a same-key retry that uploaded the same file again (new
+  `attachment_ref`, same bytes) or spells out the upload's own
+  `content_type` now replays instead of answering
+  `409 email.idempotency_conflict`.
+- PHP SDK 1.17.0 and Laravel package 1.17.0: `Email::uploadAttachment()`,
+  `uploadAttachmentFile()` and `connectResult()`, plus
+  `Connections::result()` and `Calendar::connectResult()`. The Laravel
+  package requires the SDK at `^1.17.0`.
+- Email docs: connect callback and failure reasons, Google Testing mode
+  (at most 100 invited test users), team inboxes under a mailbox id, a person
+  leaving or switching account, replying to a customer's reply, the per-app
+  quota (`429 rate_limit.quota_exceeded`, 3,000 a minute), connection
+  webhooks, a Laravel queued job and the SDK version each feature needs.
+- SDKs (unreleased, PHP and Laravel 1.17.0): `Connections::result()`,
+  `Email::connectResult()` and `Calendar::connectResult()`; TypeScript and
+  Python `Connections.result()`.
+
+## 2026-11-28
+
+- Email: team inboxes. When a second person connects a mailbox the tenant
+  already has, the return URL now carries `connection_id` of the existing
+  connection next to `reason=grant_already_exists`; use it for that person
+  too. See [Send email from Gmail](email.html#send-email-from-gmail).
+
+## 2026-11-27
+
+- Email: attachments. Upload a file with `POST /v1/email/attachments`, then
+  name it in `message.attachments` (inline images with `content_id`). Gmail
+  takes messages up to 35 MB as sent (files up to about 25 MB). Capabilities
+  add `inline_attachments`, `max_message_bytes` and `max_attachment_bytes`.
+  See [Attachments](email.html#attachments).
+- Email: the message body and attachments are now kept only until the send
+  ends; the subject, addresses and file names stay for 90 days as before.
+  `internet_message_id` can be `null` for a provider that assigns its own.
+- PHP SDK 1.16.0 and Laravel package 1.16.0: `Email::connect()`,
+  `disconnect()`, `waitFor()`, `isFinished()` and `decisionFor()`;
+  `send()` uses `external_ref` as the idempotency key when you pass none.
+  `Connections::disconnect()` reads the account id from the connection, so
+  it works for every provider without passing it. See [Email API](email.html).
+- Calendar: a create that was refused after an earlier try may have
+  written the event (for example the write was switched off mid-retry) is
+  now reported uncertain, so the next create reads the event back instead of
+  risking a duplicate.
+- Calendar and Meetings: a write refused locally because the connection was
+  refreshing its sign-in, before anything was sent, now ends with nothing
+  written (`calendar.provider_error` / `meetings.provider_error`) instead of
+  an uncertain result. Send it again with a new key.
+- Email: replies thread in the sender's own Gmail. A reply to a message you
+  sent joins its thread with the full `References` chain; for a message you
+  received, pass `reply.thread_id` and `reply.references`. Sent messages
+  return `thread_id`. See [Replies](email.html#replies).
+- Email: `message.from.name` sets the sender's display name.
+- Email: up to 500 recipients per Gmail message (was 100); international
+  domains are converted for you.
+- Email: `GET /v1/email/providers` connections add `status`, `principal_ref`,
+  `principal_label` and `capabilities`. A mailbox whose sign-in ended stays
+  listed as `reconnect_required` instead of disappearing.
+- Email: every error code is in one closed table with its SDK decision
+  ([Errors](email.html#errors)). New: `email.provider_rate_limited`,
+  `email.admin_blocked` (Workspace admin blocked the app),
+  `email.not_admitted` (also `409` on a same-key retry of a message that was never queued), `email.admission_refused`, `email.provider_error`, `email.too_many_recipients`,
+  and `403 email.provider_not_enabled` for an app not set up for the provider
+  (was `503 email.provider_unavailable`). A revoked send permission now ends
+  `email.insufficient_scopes` instead of `email.provider_refused`.
+- Email: sends over Gmail's per-mailbox pace wait and are retried for a few
+  minutes instead of failing at once. A Gmail daily-limit error message ends
+  with "Retry after <time>." when Google said when.
+- SDKs (unreleased): `decision()` knows every `email.*` code.
+
+## 2026-11-26
+
+- Calendar: an `event.update` with `conference: {"create": true}` of an event
+  that already has a Google Meet link keeps that link (it used to replace it,
+  leaving guests with a dead one). `conference: {"remove": true}` takes the
+  link off.
+- Calendar: an update that moves a timed event without `timezone` keeps the
+  event's own time zone (it used to move to the calendar's default zone).
+- Calendar: a start or end whose local time in `timezone` happens twice (the
+  hour repeated when daylight saving ends) is refused with
+  `400 request.validation_failed` before anything is written, and an invalid
+  `date` (for example `2026-02-30`) or unknown `timezone` is refused at once
+  instead of failing later.
+- Calendar: event reads write `date_time` in the event's own time zone offset
+  (same instant; compare instants, not strings). `fields_ignored` can now list
+  `start`, `end` or `conference` when the provider did not apply them as
+  sent. A deleted written event reads `status` `cancelled`.
+- Calendar: providers report `conference_removable` and
+  `silent_attendee_writes` in `capabilities`.
+- Calendar: retrying a write with the same key now also replays when only the
+  offset of the same instant or the case of a guest email differs.
+
+## 2026-11-25
+
+- Calendar: after a person's Google Calendar connection is disconnected,
+  connecting the same `principal_ref` again may sign in with a different
+  Google account. The same `connection_id` is kept and now uses the new
+  account. It used to fail with `reason=principal_mismatch`, so a person could
+  not switch accounts.
+
+## 2026-11-24
+
+- Connections: disconnecting a QuickBooks connection whose grant QuickBooks
+  already rejected or that expired (`reconnect_required`) now completes
+  with a plain `204`. It used to answer `503 oauth.disconnect_retryable` on
+  every retry, because QuickBooks refuses to revoke a dead token.
+
+## 2026-11-23
+
+- Accounting: a QuickBooks prepayment refund now works in a multicurrency
+  company. The refund cheque uses the active Accounts Receivable account in
+  the payment's currency instead of refusing because a USD A/R account also
+  exists (`prepayment.ar_account_unconfirmed` only when that currency has
+  several or none).
+- Accounting: Xero status sync now sends `accounting.document.status_changed`
+  for a Xero invoice with no payments, such as an open invoice or one settled
+  only by credit notes. It used to refuse these on every webhook and reconcile
+  run, because Xero leaves the Payments list out of an unpaid invoice.
+
+## 2026-11-22
+
+- Meetings: `GET /v1/meetings/connections/{id}/meetings` lists a
+  connection's meetings, newest first, filtered by `external_ref` or
+  `status` (SDK `Meetings::list()`, `findByExternalRef()`).
+- Meetings: `GET /v1/meetings/providers` adds `operations_enabled`, and a
+  provider is `enabled` only once `meeting.create` is switched on.
+- Meetings: a meeting keeps the `start` and `end` you sent as
+  `scheduled_start` and `scheduled_end`, even on Google Meet, and
+  `meeting.artifacts_ready` checks a meeting booked ahead after it is held
+  (it used to stop 24 hours after the create). A recording Google lists after
+  the answer became final now shows on a read (at most every 6 hours, for 7
+  days; no further event).
+- Meetings: an end takes priority over an update that has not been sent yet;
+  that update fails `meetings.update_superseded`. A create or end that was
+  never admitted frees the meeting after 2 minutes; retrying its key then
+  answers `409 meetings.request_superseded`.
+- Meetings: an ended meeting's `external_ref` answers
+  `409 meetings.meeting_ended` on create; use a new `external_ref`. A
+  same-key retry after the tenant reconnected another account answers
+  `409 meetings.account_changed`.
+- Meetings: a finished end has `end_result.link_restricted`, and operations
+  list `warnings` (`link_still_open`, `access_not_applied`). A Google Meet
+  space that no longer exists at Google ends the meeting.
+- `GET /v1/connections/{id}` returns a meeting connection's
+  `provider_account_id` (disconnect needs it).
+- The SDKs' `decision()` knows the `meetings.*` codes. The OpenAPI error
+  catalog lists them, the meetings 429s declare `Retry-After`, and the
+  `title` / `external_ref` pattern no longer carries a JS flag.
+
+## 2026-11-21
+
+- `accounting.credit_memo.create` accepts a standalone credit memo: leave out
+  `original_invoice`, and `original_erp_line_id` on every line, to give a
+  customer credit with no money and no invoice behind it (a goodwill credit,
+  or wallet credit). Lines name a mapped item and tax code; the amount must
+  be positive and the currency CAD. QuickBooks writes a CreditMemo
+  (`quickbooks.credit_memo.create_standalone`) and Xero an `ACCRECCREDIT`
+  credit note (`xero.credit_note.create_standalone`), each verified by a
+  read-back before the result is published. Both stay disabled until
+  qualified and enabled for your app (`422 accounting.operation_disabled`);
+  a credit memo with `original_invoice` is unchanged. New capability feature
+  `credit_memo.standalone`.
+- `accounting.credit_memo.apply` applies a standalone credit memo to any
+  invoice of the same customer, in parts and across invoices, up to its
+  credit. A credit memo created with `original_invoice` still applies only
+  to that invoice.
+- PHP SDK: new `QuickBooks::createStandaloneCreditMemo`; Laravel docs updated.
+- A standalone credit memo QuickBooks applies to an invoice by itself (the
+  "Automatically apply credits" setting, where your QuickBooks shows it) is
+  allowed and reported: an `apply` QuickBooks already made to that invoice
+  for that amount completes with no second write. While the credit is
+  partly applied, every apply checks the invoice's payments not made
+  through this API before it writes; when there are more than one apply
+  checks, the apply is refused with `accounting.revision_conflict` and
+  nothing is written; resending does not help while the invoice has those
+  payments, so make that application in QuickBooks directly. New capability
+  feature `credit_memo.auto_apply_credit`. The feature `credit_memo.standalone`
+  follows the standalone operation's own enablement, not that of a credit
+  memo with `original_invoice`.
+- A standalone credit whose read-back does not match, or whose `erp_id` is
+  already indexed to another document, now fails with
+  `accounting.write_uncertain` (the credit exists in the provider) instead of
+  `accounting.document_exists`. Two requests racing one `erp_id` across the
+  two kinds of credit memo never both write.
+
+## 2026-11-20
+
+- Xero `accounting.prepayment.refund` is built: one refund payment against
+  the prepayment's overpayment, from the mapped `refund_account`. It stays
+  disabled until qualified and enabled for your app. The result's
+  `provider_id` is the refund's PaymentID, and `remaining`, `applications`
+  and `refunds` are the prepayment's after it. It is verified against what
+  was sent: the amount, the date, the account and the overpayment. A refund
+  is never re-sent; one whose outcome is unknown is held for manual
+  reconciliation. A first send Xero refuses with HTTP 401 or 403 fails like
+  a create, apply or unapply (`xero.authorisation_refused`). `accounting.prepayment.void` stays
+  unsupported on Xero (`alternative` `accounting.prepayment.refund`).
+- `accounting.prepayment.apply` and `accounting.prepayment.refund` (QuickBooks
+  and Xero) and QuickBooks `accounting.prepayment.void` now fail
+  `accounting.document_unlinked`, before anything is written, when the
+  prepayment's provider credit is no longer bound to the prepayment the
+  request names (for example after it was bound to another prepayment); a
+  request accepted before such a re-bind is cancelled unsent (reason
+  `mapping_changed`), as an apply already was. A prepayment's credit cannot
+  be re-bound once it has a refund or void recorded (`has_applications`), or
+  while one is queued or running (`pending_change`). One QuickBooks side effect: an application
+  id first sent before this release and sent again under a new
+  `idempotency_key` is now refused as a conflict, with nothing written,
+  instead of returning its stored result; resend it with its original
+  `idempotency_key`.
+- Prepayment records: bind a customer credit entered in QuickBooks or Xero by
+  hand (an opening balance) to an ERP prepayment id, so
+  `accounting.prepayment.apply`, `unapply`, `refund` and (QuickBooks) `void`
+  work on it as on a credit `accounting.prepayment.create` wrote.
+  `GET …/records/prepayment?customer=…` lists the customer's open credits
+  (QuickBooks payments with an unapplied amount, Xero overpayments with
+  remaining credit) with `open_amount` and `bound_erp_id`;
+  `POST …/records/prepayment/match` suggests credits by amount; and
+  `POST …/records/prepayment/bind` binds one after reading it from the
+  provider (same customer, CAD, open credit, not held by another ERP id).
+  Only QuickBooks unapplied payments and Xero overpayments are found; Xero
+  prepayments (they can carry tax) and QuickBooks credit memos are not.
+  Bind refusals gain the reasons `customer_mismatch`, `no_open_credit`,
+  `has_applications`, `create_failed` and `currency_unknown`;
+  `unusable_reason` gains `pending_change` (a payment or prepayment write may
+  hold the credit and is not settled) and `currency_unknown`. `accounting.prepayment.create` of a bound erp_id is refused
+  with 409 `accounting.document_exists`. An apply whose ERP prepayment was
+  re-bound after it was accepted is refused with 409
+  `accounting.document_unlinked` (`reason` `mapping_changed`), including a
+  replay of its failed job through `POST /v1/sync-jobs/{id}/replay` or the
+  developer portal: nothing is sent; resend under a new `idempotency_key`. The PHP SDK's `listRecords` gains `$customer`, and
+  `startBindJob` and `bindJobResults` refuse `prepayment` before sending.
+  See [Opening balances](accounting-operations.html#opening-balances-credits-entered-in-the-provider).
+- New opt-in webhook event `meeting.artifacts_ready`: a meeting's recording
+  and transcript links, at most twice per meeting (stage `available` when a
+  file is first ready, stage `final` when the answer stops changing). The
+  runtime checks meetings in the background for 24 hours, so you no longer
+  need to poll the artifacts read. List the event on your webhook to get it.
+  PHP SDK: `WebhookEvent::$meeting`; Laravel: `MeetingArtifactsReady`.
+- Xero connections now ask for the `accounting.banktransactions` scope, which
+  a Xero prepayment (a bank transaction) needs. A Xero connection consented
+  before this does not hold it: `accounting.prepayment.create` on it is
+  refused `409 accounting.reconnect_required` (new code; `missing_scopes`
+  names the scope, `provider_detail` is `xero.scope_missing`) before anything
+  is sent, and `GET .../capabilities` shows it unavailable with the new
+  `reason` `reconnect_required`. Reconnect Xero, then resend the same
+  request. Nothing else needs a reconnect. The PHP SDK and Laravel package
+  decide `fix_setup` for the new code.
+- A Xero prepayment create, apply or unapply that Xero refuses with HTTP 401
+  or 403 on its first send now ends as a failed job
+  (`accounting.provider_refused`, `provider_detail`
+  `xero.authorisation_refused`): nothing was written. Before, it was held as
+  an uncertain write. Send it again under a new id after fixing the
+  connection.
+
+## 2026-11-19
+
+- Xero `accounting.prepayment.create`, `.apply` and `.unapply` are built (an
+  overpayment into the mapped `deposit_account`, its allocation to an
+  invoice, and the allocation's delete). They stay disabled until qualified
+  and enabled for your app. A Xero application result carries
+  `application.date` (the date Xero stored; by default the later of the
+  invoice and prepayment dates), and its `provider_id` is Xero's
+  AllocationID. `GET .../documents/prepayment/{erp_id}` refreshes a
+  prepayment from QuickBooks or Xero. `accounting.prepayment.refund` and
+  `.void` are still not offered.
+
+- QuickBooks `accounting.prepayment.refund` and `.void` are built (return a
+  prepayment's remaining credit as a cheque, or void a prepayment that holds
+  no application or refund). They stay disabled until qualified and enabled
+  for your app. A refund result has `document_type` `refund` with
+  `prepayment`, `remaining`, `applications` and the new `refunds`; a void
+  result has `document_type` `prepayment` and `status` `voided`. A refund
+  whose cheque was written but not linked ends `accounting.refund_incomplete`
+  (resume it with the same `erp_id` and a new key); a void of a prepayment
+  with any linked line answers `accounting.unsupported_change`.
+  `accounting.refund.create` on a prepayment answers
+  `accounting.unsupported_change`: use `accounting.prepayment.refund`.
+  A QuickBooks refund `erp_id` cannot contain `#link#` (its link attempts
+  are recorded as `<erp_id>#link#<n>`): one that does is refused
+  `accounting.invalid_input` with no job.
+  A QuickBooks `accounting.prepayment.create` replayed after its prepayment
+  was voided reports `status` `voided` and the `total_amount` QuickBooks
+  shows (`0.00`), not the amount sent. A prepayment create result (QuickBooks
+  and Xero) now lists `refunds` when the prepayment holds any, as a create
+  replayed after a refund does; before, `remaining` dropped with no refund
+  to explain it.
+
+- QuickBooks `accounting.prepayment.apply` now refuses an amount above the
+  invoice's open balance, or above the prepayment's remaining credit, with
+  `accounting.amount_exceeded` before anything is sent to QuickBooks. Before,
+  QuickBooks accepted an amount above the invoice's balance, applied only the
+  balance, and the prepayment then answered
+  `accounting.operation_in_progress` to every later apply or unapply until it
+  was reconciled. Send a smaller amount under a new application id.
+
+- QuickBooks `accounting.prepayment.apply` and `.unapply` are built (apply a
+  prepayment's credit to an invoice, or take an application back). They stay
+  disabled until qualified and enabled for your app. Results gain
+  `document_type` `prepayment_application`, `application` and `prepayment`.
+  Capabilities gain the feature `prepayment.auto_apply_credit`: keep the
+  QuickBooks "Automatically apply credits" setting off if you run a wallet. An
+  `unapply_id` may be any id of 1-255 characters. While another apply or
+  unapply of the same prepayment is still in progress or being reconciled,
+  a new one answers `accounting.operation_in_progress`.
+
+- QuickBooks `accounting.prepayment.create` is built (a payment with no
+  invoice: unapplied customer credit). It stays disabled until qualified and
+  enabled for your app. Results gain `document_type` `prepayment`,
+  `remaining` and `applications`.
+
+- New operations in the contract and SDKs (PHP `createPrepayment`,
+  `applyPrepayment`, `unapplyPrepayment`, `refundPrepayment`,
+  `voidPrepayment`): `accounting.prepayment.create`, `.apply`, `.unapply`,
+  `.refund` and `.void` for retainers and wallet top-ups
+  ([Retainers and wallets](accounting-operations.html#retainers-and-wallets)).
+  Not offered yet: each answers `422 accounting.capability_unsupported`
+  (`reason` `not_offered_yet`) until its provider writes ship.
+
+- Fix: `invoice.reference` on `accounting.invoice.create` and
+  `accounting.invoice.update` is now cleaned instead of refused. Line breaks
+  and tabs become one space, other control characters are removed, and
+  surrounding spaces are trimmed; `""` or only spaces on a create means no
+  reference. Before, a reference with a trailing space or a line break was
+  refused `400 request.validation_failed` on `body.payload.invoice.reference`
+  and nothing was written. Resend those invoices as they are.
+- Fix: a connection reconnected to another QuickBooks company can now link
+  records whose QuickBooks ids the old company already used. Before, such an
+  invoice, payment or refund was written to QuickBooks and then dead-lettered with `provider_detail`
+  `recipe.external_id_map_not_linked`. Links, lookups and status updates are
+  kept per company; records of the old company are never matched to the new one.
+- A job that dead-letters with `recipe.external_id_map_not_linked` now reports
+  `accounting.write_uncertain` (was `accounting.provider_refused`) with a
+  plain `message`. Do not resend it; support reconciles it.
+- `POST /v1/accounting/operations` accepts an optional `erp_created_at` on
+  creates (invoice, payment, refund, credit memo, credit memo apply): when the
+  ERP created the document, RFC 3339 with the tenant's offset. The
+  [sync start date](accounting-operations.html#sync-start-date) is then
+  compared with it instead of the document date, so a document created after
+  connecting but dated earlier is no longer refused with
+  `accounting.before_sync_start`. The refusal carries `compared`.
+- Updates, voids and deletes of linked invoices and payments are no longer
+  checked against the sync start date (the closing date still applies).
+- Docs: [Reliable delivery: the outbox pattern](accounting-operations.html#reliable-delivery-the-outbox-pattern).
+- SDKs: PHP/Laravel `erpCreatedAt` (`?DateTimeInterface`) on `buildRequest`,
+  `execute` and the create helpers, and `OutboxDecision`; TypeScript
+  `erpCreatedAt` and `outboxDecisionFor`; Python `erp_created_at` and
+  `outbox_decision_for`.
+
+## 2026-11-18
+
+- New `GET /v1/accounting/connections/{id}/capabilities`
+  ([Capabilities](accounting-operations.html#capabilities)): for this
+  tenant's connection now, every neutral operation with `available`, `reason`,
+  `alternative`, `performed_as` and `side_effects`, and provider-neutral
+  feature flags (`invoice.reference`, `invoice.update_lines`,
+  `invoice.update_amounts_when_paid`, `invoice.lower_below_paid`, ...). Show
+  or hide actions from it instead of the provider name.
+- `accounting.capability_unsupported` and `accounting.operation_disabled`
+  refusals carry `reason` (and `alternative` on the synchronous refusal), and
+  a failed operation's `error.reason`.
+- A completed operation's `result` carries `side_effects`
+  (`excess_left_unapplied`, `credit_note_created`), `[]` when none.
+- PHP SDK: `Accounting::capabilities()` and `Accounting::supports()`.
+
+## 2026-11-17
+
+- Docs: a new [Reversing payments and invoices](accounting-operations.html#reversing-payments-and-invoices)
+  section shows, for `accounting.payment.void`, `.delete` and `.update` and
+  `accounting.invoice.delete`, what QuickBooks and Xero each allow and which
+  error code each provider refusal returns (deposited, reconciled or batch
+  payment, closed period, a payment named by a refund), how a second reversal
+  of a reversed payment is answered, and that lowering a payment amount
+  lowers its invoice application with it. The error text for `accounting.unsupported_change`,
+  `accounting.capability_unsupported`, `accounting.period_closed`,
+  `accounting.document_exists`, `accounting.operation_in_progress` and
+  `accounting.invoice_has_payment` covers these cases. No behaviour change.
+  The four operations are seeded disabled and become available for an app
+  only once qualified and enabled.
+- PHP SDK and Laravel package 1.9.0 carry `Accounting::voidPayment()`,
+  `deletePayment()`, `updatePayment()` and `deleteInvoice()`.
+- New operation `accounting.invoice.delete` (QuickBooks only, seeded
+  disabled): deletes an invoice written through this API. A payment applied
+  to it stays, unapplied, and gets an `accounting.document.status_changed`
+  event. A deleted invoice's `erp_id` is never reused: a create under it is
+  `409 accounting.document_exists`. Xero answers
+  `422 accounting.capability_unsupported` (void instead). PHP SDK
+  `deleteInvoice()`.
+- QuickBooks invoice void no longer refuses an invoice with a payment
+  applied: QuickBooks voids it and leaves the payment unapplied, with a
+  status event. `accounting.invoice_has_payment` is now a Xero answer only.
+- A QuickBooks payment void, delete or update of a payment in a bank deposit
+  is `accounting.unsupported_change`, with a message to remove it from the
+  deposit in QuickBooks first. A QuickBooks closed-period refusal of a
+  payment reversal, invoice void or invoice delete is
+  `accounting.period_closed`.
+- A QuickBooks invoice void or delete that QuickBooks refused finishes its
+  `void_id` or `delete_id`: a retry of it is `accounting.provider_refused`,
+  and a new id for the same invoice is accepted. While a void or delete of an
+  invoice is in flight, another one is `accounting.operation_in_progress`;
+  after one succeeded, `accounting.unsupported_change`.
+- A QuickBooks payment update whose amount change was accepted before
+  `CustomerRef` was sent with it is refused before sending as
+  `accounting.revision_conflict`: send a new `change_id`.
+- A QuickBooks payment update that QuickBooks still refuses against the
+  payment's charges (fault 6000) fails with `accounting.unsupported_change`
+  and changes nothing. A lowered amount lowers the invoice application with
+  it in the same write, so this is not expected.
+
+## 2026-11-16
+
+- New `GET /v1/accounting/connections/{id}/documents/invoice/{erp_id}/online-link`:
+  the customer's online view-and-pay link of an invoice the runtime wrote
+  (QuickBooks `InvoiceLink`, Xero `OnlineInvoiceUrl`), or `url: null` when
+  the provider has none. PHP SDK `onlineLink()`.
+- New `GET /v1/accounting/connections/{id}/documents/{invoice|credit_memo}/{erp_id}/pdf`:
+  the provider's PDF of an invoice or credit memo the runtime wrote
+  (`application/pdf`, at most 4 MiB). PHP SDK `pdf()`.
+- New error `accounting.document_deleted` (410): the online-link or PDF read
+  found the document deleted in the provider. SDK `decision()`: `do_not_sync`.
+
+## 2026-11-13
+
+- New error `accounting.invoice_has_payment` (409): a void of an invoice with
+  a payment or credit applied. QuickBooks used to answer it as
+  `accounting.revision_conflict`; Xero as `accounting.unsupported_change`.
+  SDK `decision()`: `review_and_resubmit`.
+- `GET /v1/accounting/operations/{job_id}`: a failed job's `error` now has
+  `message`, a readable reason. For a QuickBooks refusal it includes
+  QuickBooks' Fault message, detail and error number.
+- `GET /v1/sync-jobs` takes `completed_since` (epoch ms) to list jobs that
+  finished since a time, for catching up after missed webhooks.
+- A QuickBooks customer or item write that QuickBooks refused with a
+  validation error (HTTP 400) no longer blocks that ERP id: a corrected
+  resend under a new key is accepted instead of
+  `accounting.operation_in_progress`. A QuickBooks `master.command_conflict`
+  now maps to `accounting.revision_conflict` instead of
+  `accounting.provider_refused`.
+
+## 2026-11-11
+
+- **Bulk onboarding for large customer and item lists** (QuickBooks and
+  Xero). New
+  `POST /v1/accounting/connections/{id}/records/{entity}/snapshots` and
+  `GET …/snapshots/latest` read every provider customer or item once in a
+  background job. `POST …/records/{entity}/bind-jobs` binds up to 5,000 pairs
+  in a background job, and `GET …/bind-jobs/{job_id}/results` pages its
+  per-row results. `POST …/records/{entity}/match` takes `source` (`auto`,
+  `snapshot` or `live`; up to 1,000 records against a ready snapshot, 100
+  live), and the records list takes `source` and `q` (exact email or name
+  prefix). Both are off until they are enabled for your app. See
+  [ERP screens](accounting-erp-screens.html#large-customer-and-item-lists).
+- New errors `accounting.snapshot_unsupported`,
+  `accounting.snapshot_refresh_too_soon`, `accounting.snapshot_capacity`,
+  `accounting.snapshot_not_enabled`, `accounting.snapshot_refused`,
+  `accounting.snapshot_conflict`, `accounting.snapshot_not_found`,
+  `accounting.snapshot_not_ready`, `accounting.bind_job_unsupported`,
+  `accounting.bind_job_too_large`, `accounting.bind_job_in_progress`,
+  `accounting.bind_job_not_enabled`, `accounting.bind_job_refused`,
+  `accounting.bind_job_not_found` and `accounting.match_too_many`. A failed
+  job reports `accounting.snapshot_budget_exhausted`,
+  `accounting.bind_job_budget_exhausted` or
+  `accounting.bind_job_connection_changed`.
+- PHP SDK 1.6.0 adds `Accounting::startSnapshot()`, `latestSnapshot()`,
+  `startBindJob()` and `bindJobResults()`, and the `source`/`q` arguments of
+  `matchRecords()` and `listRecords()`. Laravel package 1.6.0 documents them;
+  it needs SDK 1.6.0 for these methods.
+- **Mapping conflicts name the bound record (QuickBooks).** On a QuickBooks
+  connection, an `accounting.mapping_conflict` refusal because the ERP id is already bound to
+  a different record carries that record as `bound_provider_ref` (bind rows
+  and the mapping `PUT`). After a reconnect to a different QuickBooks
+  company, a binding made before the reconnect no longer blocks binding the
+  ERP id again. PHP SDK and Laravel package 1.5.1 document this; any SDK
+  version returns the field.
+- **Revoked access is noticed sooner.** When the provider answers `401` to a
+  call, the runtime refreshes the connection's token once. If the customer
+  revoked access in the provider, the connection moves to
+  `reconnect_required` (and `connection.reconnect_required` is sent) after
+  that call instead of up to an hour later. The `401` you receive is
+  unchanged and the call is not retried.
+
+## 2026-11-10
+
+- **Docs.** The OpenAPI `info.description`, some error-catalog wording and the
+  test-vector file comments now describe only the public API. No path, schema,
+  error code or vector value changed.
+
+## 2026-11-09
+
+- **Connection webhooks.** New opt-in events `connection.connected`,
+  `connection.reconnect_required` and `connection.disconnected`
+  (`data.connection` with `id`, `provider_key`, `status`, `previous_status`
+  and `reason`). A webhook with no event filter does not receive them. See
+  [Webhooks](webhooks.html#connection). PHP SDK 1.5.0 parses them and adds
+  `Connections::reconnect()`; Laravel package 1.5.0 fires
+  `ConnectionStatusChanged` and `ConnectionReconnectRequired`.
+- **Test events.** App owners can send a `webhook.test` delivery to one
+  webhook from the Console. It cannot be subscribed to. Laravel 1.5.0 fires
+  `WebhookTestReceived`.
+- **Webhooks in OpenAPI.** The spec now has a `webhooks` section with every
+  event's headers and body schema, and
+  [webhook signing vectors](outbound-webhook-signing.json) are published.
+- **Xero connect.** `POST /v1/connections/connect-session` accepts
+  `provider_key: "xero"`. New refusals `400 connect.scopes_not_permitted` and
+  `503 connect.provider_not_configured`. PHP SDK 1.4.0 takes the provider as an
+  optional fourth argument to `Connections::start()`.
+- **Servers.** The spec lists `https://staging.integrationengine.ca` as the
+  Sandbox and `https://api.integrationengine.ca` as Production.
+- **Redeliver a failed delivery.** An app owner can send a `dead_lettered`
+  webhook delivery again from the Console, at most 5 times per delivery. The
+  body, `delivery_id` and `event_id` are unchanged; the signature is fresh
+  and `X-IR-Attempt` restarts at 1. See
+  [Webhooks](webhooks.html#redeliver-a-failed-delivery).
+
+## 2026-11-08
+
+- **Xero disconnect.** `POST /v1/connections/{id}/disconnect` accepts
+  `provider_key: "xero"`. A `204` can carry
+  `X-IR-Provider-Cleanup: customer_action_required`. New
+  `409 connection.recovery_pending` when writes on the connection are still
+  being settled.
+
+## 2026-11-03 to 2026-10-30
+
+- **Xero accounting writes.** Customer and item upsert, invoice create, update
+  and void, payment, credit memo create and apply, and refund are available
+  for Xero through `POST /v1/accounting/operations`. Each ships disabled until
+  it is released for your app. New neutral errors
+  `accounting.write_uncertain` and `accounting.refund_incomplete`.
+- A customer or item whose name the provider already has is refused
+  `accounting.document_exists` with `candidate_provider_id`.
+
+## 2026-10-29
+
+- **One accounting provider per customer.** Connecting a second, different
+  accounting provider returns `409 accounting.connection_exists`.
+- **Duplicate invoice numbers** are refused at submit with
+  `409 accounting.document_exists`.
+- **Mapping dropdowns.** New
+  `GET /v1/accounting/connections/{id}/reference-data/{kind}/options`
+  (PHP SDK 1.3.1 `Accounting::referenceOptions()`).
+
+## 2026-10-28
+
+- **Neutral accounting writes completed.** `POST /v1/accounting/operations`
+  admits invoice update and void, payment, refund, credit memo create and
+  credit memo apply.
+- **Document refresh and link.** New
+  `GET /v1/accounting/connections/{id}/documents/{document_type}/{erp_id}` and
+  `PUT …/documents/invoice/{erp_id}/link`.
+- **Neutral status webhook.** New opt-in `accounting.document.status_changed`.
+
+## 2026-10-27
+
+- **Provider-neutral accounting API.** New `GET /v1/accounting/providers`,
+  mappings, reference data, connection settings, record list/match/bind, and
+  `POST /v1/accounting/operations` with
+  `GET /v1/accounting/operations/{job_id}`. PHP SDK 1.3.0 adds `Accounting`;
+  `QuickBooks` is deprecated. See [Accounting operations](accounting-operations.html).
+- **Invoice create v6** adds duplicate-number and closing-date checks.
+
+## 2026-10-26
+
+- **Financial writes for new customers.** Once an operation is released for
+  your app, a new customer needs no per-customer test or Arm step. A
+  per-customer Kill or Disarm still refuses with
+  `403 tenant_operation_not_enabled`.
+
+## 2026-10-20
+
+- Intuit **sandbox** companies with CAD home currency and sales tax on qualify
+  even with multicurrency on. Production companies must still be
+  single-currency CAD.
+
+## 2026-10-13
+
+- Invoice create refuses a line declared taxable when no approved tax line has
+  a positive rate (`400 financial_write_tax_payload_invalid`).
+
+## 2026-10-12
+
+- **Customer registration.** New `POST /v1/tenants` and
+  `GET /v1/tenants/by-external-id/{external_tenant_id}`.
+
+## 2026-10-06 to 2026-10-02
+
+- **QuickBooks Invoice update** (`erp.quickbooks.invoice.updated` v1) and
+  **Payment** (`erp.quickbooks.payment.created` v2) recipes.
+- **Transaction status.** New
+  `GET /v1/connections/{id}/quickbooks/status/{entity_type}/{external_id}` and
+  the `quickbooks.transaction.status_changed` webhook.
+- **Master data.** New QuickBooks Customer, Item, TaxCode and TaxRate lookups
+  and ERP mapping routes.
+- **Recovery view.** New `GET` and `POST /v1/connections/{id}/quickbooks/recovery`.
+
+## 2026-09-29
+
+- **Usage.** New `GET /v1/usage`.
+
+## 2026-09-19 to 2026-09-18
+
+- **Job results.** `GET /v1/sync-jobs/{id}` adds `result_status` and `result`.
+- **Connection reads.** New `GET /v1/connections` and
+  `GET /v1/connections/{id}`.
+- New admission refusals `400 operation_admission_mismatch` and
+  `403 operation_app_not_permitted`.
+
+## 2026-09-12 to 2026-09-10
+
+- The spec declares all five HMAC headers on every signed operation.
+- Invoice create refuses a company whose home currency is not CAD or that has
+  multicurrency on (`financial_write_currency_unsupported`).
+- **Disconnect.** New `POST /v1/connections/{id}/disconnect`.
+- Invoice create requires recipe version 3 or later (version 4 or later since
+  the approved-totals contract); Invoices carry no runtime marker.
+
+## 2026-09-08 to 2026-09-01
+
+- `POST /v1/operations/execute` accepts an optional `interactive` flag for
+  Invoice create.
+- New `409 invoice_identity_unavailable`, `409 recipe_version_retired`,
+  `409 idempotency_key_conflict` and `403 operation_not_attestable`.
+
+## 2026-08-24 to 2026-08-05
+
+- New `403 tenant_operation_not_enabled`, `503 tenant_enablement_unavailable`
+  and `403 authz.ip_not_allowed`.
+- **Breaking (pre-release).** Every validation `400`, unrouted `404` and
+  unhandled `500` is `application/problem+json`, with `code`, `request_id` and
+  `correlation_id`. Validation failures carry an `errors` array.
+- `polling_url` includes `tenant_id` and can be followed verbatim.
+- Signed `/v1` routes can answer `429` (`rate_limit.shield_shed` or
+  `rate_limit.quota_exceeded`) with `Retry-After`.
+
+## Coming next (not in production yet)
+
+- SDKs: the TypeScript and Python SDKs 0.2.0 (merged, not yet published) have an `Email`
+  client like the PHP one: `connect()` with `principal_ref` and an optional
+  label, the signed connect outcome, `disconnect()`, `providers()`, `send()`,
+  polling with `waitFor()` (Python `wait_for()`), `sent()`, attachment uploads
+  and `decisionFor()`. `Connections.start()` in both SDKs accepts
+  `google-mail` and `google-calendar` with `principal_ref`. See
+  [SDK versions](email.html#sdk-versions).

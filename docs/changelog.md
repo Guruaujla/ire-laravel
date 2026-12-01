@@ -709,6 +709,12 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Rate limits: the per-app quota (`429 rate_limit.quota_exceeded`) stays at
+  3,000 requests a minute by default and can be raised for one app to a whole
+  multiple of that on request. On a signed `/v1` request the `429` body's
+  `detail` will state the limit in force for your app. The pre-authentication
+  IP shield (`429 rate_limit.shield_shed`) goes to 30,000 requests a minute.
+  No action needed.
 - SDKs: the TypeScript and Python SDKs 0.2.0 (merged, not yet published) have an `Email`
   client like the PHP one: `connect()` with `principal_ref` and an optional
   label, the signed connect outcome, `disconnect()`, `providers()`, `send()`,

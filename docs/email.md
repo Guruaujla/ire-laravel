@@ -472,9 +472,11 @@ The runtime adds no limits of its own beyond what the request size needs:
 - `text` and `html` together at most 512 KB, and the request itself at most
   about 1 MB (attachments are uploaded separately, so they do not count).
 - Attachments: the provider's own message size (`max_message_bytes`).
-- `/v1` requests are limited to 3,000 a minute per app, shared by all its
-  tenants. Over that, the answer is `429 rate_limit.quota_exceeded`: wait for
-  `Retry-After`, then retry with the same `idempotency_key`.
+- `/v1` requests are limited to 3,000 a minute per app by default, shared by
+  all its tenants; the runtime can raise one app's limit to a whole multiple
+  of that. Over the limit, the answer is `429 rate_limit.quota_exceeded`
+  (its `detail` states the limit for your app): wait for `Retry-After`, then
+  retry with the same `idempotency_key`.
 
 ## Results
 

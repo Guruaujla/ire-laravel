@@ -15,7 +15,7 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
-## 2026-12-01: production release
+## 2026-12-01 (13:54 UTC): production release
 
 - Accounting: after a customer switches company, the same `erp_id` can now be
   sent to the new company (QuickBooks or Xero). It becomes a new document
@@ -28,6 +28,9 @@ made; each reached production with the next release after it.
   `detail` states the limit in force for your app. The pre-authentication
   IP shield (`429 rate_limit.shield_shed`) is now 30,000 requests a minute.
   No action needed.
+
+## 2026-12-01 (06:53 UTC): production release
+
 - Meetings: a meeting's title and times are erased 90 days after the meeting
   ended (or its create failed) and 90 days after the connection is
   disconnected, or sooner on request through support. A meeting read then
@@ -720,6 +723,12 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Email: sends from different mailboxes will no longer wait for each other,
+  and a send held back by its mailbox's pace will be retried for up to 30
+  minutes (today: a few minutes). A burst of a few hundred messages from one
+  mailbox will go out at about 15 to 20 a minute instead of ending some of
+  them `email.provider_rate_limited`. One mailbox still sends one message at
+  a time, about 20 a minute. No action needed.
 - SDKs: the TypeScript and Python SDKs 0.2.0 (merged, not yet published) have an `Email`
   client like the PHP one: `connect()` with `principal_ref` and an optional
   label, the signed connect outcome, `disconnect()`, `providers()`, `send()`,

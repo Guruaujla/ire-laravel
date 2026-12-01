@@ -458,13 +458,15 @@ The runtime adds no limits of its own beyond what the request size needs:
 - Gmail: about 2,000 messages a day per Google Workspace mailbox and 500 a
   day per personal Gmail account; 500 recipients per message. A mailbox that
   hits its daily limit ends sends `email.provider_limit`.
-- Sends from one mailbox are paced to Gmail's per-user rate (at most about
-  60 a minute). Sends over that pace wait and are retried for you for a few
-  minutes. A send still waiting after that, or one Gmail itself throttles,
-  ends `email.provider_rate_limited` with nothing sent.
-- Expect about 20 sends a minute from one mailbox in practice. A burst of
-  more than about 70 messages from one mailbox can end some of them
-  `email.provider_rate_limited`: queue bulk sends and spread them out.
+- Sends from one mailbox go out one at a time, and never faster than Gmail's
+  per-user rate (about 60 a minute). In practice one mailbox sends about 20
+  a minute, because each send waits for the one before it. Different
+  mailboxes send at the same time instead of waiting for each other.
+- Sends over that pace wait and are retried for you for up to 30 minutes
+  from when the send first started. A burst of a few hundred messages from
+  one mailbox drains at about 15 to 20 a minute. A send still waiting after
+  30 minutes, or one Gmail itself throttles, ends
+  `email.provider_rate_limited` with nothing sent.
 - `POST /v1/email/operations` waits up to about 10 seconds for the provider.
   The first answer is often `202` (still sending): poll it, or send from a
   queued job (see [Laravel queued job](#laravel-queued-job)) rather than
@@ -597,7 +599,7 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
 | `email.send_uncertain` | - | yes | maybe | `review_and_resubmit` | The provider's answer to the send was lost, so the message may or may not have gone out. The runtime never sends it again. | Check with the recipient or the person's Sent folder. To send it again, use a new external_ref and name this one in retry_of. |
 | `email.provider_refused` | - | yes | no | `review_and_resubmit` | The provider refused the message (for example an address it rejects, a message too large, or an unknown thread). provider_detail has the provider's reason. | Fix the message, then send it with a new external_ref and retry_of. |
 | `email.provider_limit` | - | yes | no | `review_and_resubmit` | The mailbox reached the provider's daily sending limit, or the app's provider project ran out of daily quota. Nothing was sent. When the provider said when sending is allowed again, the error message ends with "Retry after <time>." | Send again after the limit resets, with a new external_ref and retry_of. |
-| `email.provider_rate_limited` | - | yes | no | `review_and_resubmit` | The provider throttled the mailbox's sending rate, or the mailbox stayed over the runtime's per-mailbox pace for longer than the runtime keeps retrying (a few minutes). Nothing was sent. | Send again later with a new external_ref and retry_of; spread sends from one mailbox. |
+| `email.provider_rate_limited` | - | yes | no | `review_and_resubmit` | The provider throttled the mailbox's sending rate, or the mailbox stayed over the runtime's per-mailbox pace for longer than the runtime keeps retrying (30 minutes). Nothing was sent. | Send again later with a new external_ref and retry_of; spread sends from one mailbox. |
 | `email.reconnect_required` | - | yes | no | `fix_setup` | The provider refused the connection's sign-in (it expired or was revoked). Nothing was sent. | Ask the person to reconnect their mailbox, then send with a new external_ref and retry_of. |
 | `email.insufficient_scopes` | 403 | yes | no | `fix_setup` | The person did not allow sending email when they connected. Nothing was sent. | Ask the person to reconnect and leave every box ticked. |
 | `email.admin_blocked` | - | yes | no | `fix_setup` | The mailbox's organisation (for example a Google Workspace admin policy) does not allow this app. Nothing was sent. | Ask the organisation's admin to allow the app, then send with retry_of. |

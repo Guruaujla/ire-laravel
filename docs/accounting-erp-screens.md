@@ -128,6 +128,35 @@ for it, which works only while this is the tenant's one connected accounting
 connection, not for an extra connection or one that needs a reconnect. Ask the
 admin to confirm first: writes stop at once.
 
+### Switching company
+
+A customer can disconnect one company and connect another, with the same
+provider or a different one. The runtime keeps each ERP document's `erp_id`
+per company, so a switch never moves or overwrites anything:
+
+- Documents already written stay in the old company, with their results and
+  provider ids. Keep the old `provider_account_id` with each synced row.
+- Reads for an `erp_id` (status, links, PDFs) answer for the company the
+  connection holds now. A document written only to the old company reads as
+  not synced in the new one.
+- To put a document into the new company, send it again with its same
+  `erp_id` and a new idempotency key. It becomes a new provider document
+  there. Reusing an `erp_id` across companies arrives in a follow-up
+  release, for every app at once. Until then, that write ends
+  `accounting.idempotency_conflict` (with `provider_detail`
+  `reservation.erp_id_held_by_other_company`) and nothing is sent. If the
+  document must go to the new company before then, send it under a distinct
+  `erp_id`, for example with a company prefix.
+- Show the admin which company each synced row went to, from the stored
+  `provider_account_id`, so a row from the old company is not mistaken for a
+  missing one.
+
+A record kept from before the runtime stored companies cannot be matched to
+either company. A write for that `erp_id` ends `accounting.write_uncertain`,
+with `reason` `company_unknown` on a submit refusal or `provider_detail`
+`reservation.company_unknown` on a job error, and nothing is sent. Show "Needs review" and
+contact support. Do not resend it under a new key or a new `erp_id`.
+
 ## 2. Sync settings
 
 `settings($tenantId, $connectionId)` returns `sync_start_date`,

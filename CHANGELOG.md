@@ -4,6 +4,9 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+- Allows Guzzle 8 (`guzzlehttp/guzzle` `^7.8 || ^8.0`), so the package installs
+  on a Laravel 13 app that resolved Guzzle 8. No code change.
+
 ## 1.17.0 (2026-11-29)
 
 - Requires `ezee/integration-runtime-sdk` 1.17.0 or later (attachments and

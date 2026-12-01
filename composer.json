@@ -12,7 +12,7 @@
     "require": {
         "php": ">=8.2",
         "ezee/integration-runtime-sdk": "^1.17.0 || dev-local",
-        "guzzlehttp/guzzle": "^7.8",
+        "guzzlehttp/guzzle": "^7.8 || ^8.0",
         "laravel/framework": "^12.0 || ^13.0"
     },
     "require-dev": {

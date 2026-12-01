@@ -138,6 +138,21 @@ Rules that apply to all of them:
 - Money is a decimal string with at most two decimals (`"113.00"`). Lines are
   tax-exclusive; `expected_totals` is what the ERP computed and must match the
   provider's verified totals.
+- Tax is compared in exact cents; there is no tolerance. When you leave out
+  `expected_totals.tax_lines`, the runtime works out the tax from the mapped
+  tax codes and `total_tax` must equal it: for each line, the line `amount`
+  times the rate, rounded half-up to the cent, then summed. Each component
+  of the tax code is rounded on its own (a line at GST 5% + QST 9.975% is two
+  rounded amounts), the same on QuickBooks and Xero. Compute tax per line and
+  per component with the provider's exact rate, not on the document subtotal
+  and not with one combined rate; a one-cent difference is `409
+  accounting.tax_mismatch`.
+  One exception: `accounting.invoice.update` on QuickBooks rounds once per
+  component on that component's whole taxable base (the sum of the lines that
+  carry it), which is how QuickBooks recalculates an edited invoice. Two
+  `10.05` lines at 13% are `2.62` on create and `2.61` on update. Xero updates
+  round per line, as creates do. Sending `tax_lines` replaces this
+  calculation with your own per-component amounts.
 - Lines carry `erp_line_id`. The result maps each to a `provider_line_id`;
   refunds and credit memos name the original line by `original_erp_line_id`.
 - `accounting.refund.create` and credit memo `erp_id`s use only letters,

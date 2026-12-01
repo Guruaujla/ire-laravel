@@ -17,6 +17,17 @@ made; each reached production with the next release after it.
 
 ## 2026-12-01: production release
 
+- Accounting: after a customer switches company, the same `erp_id` can now be
+  sent to the new company (QuickBooks or Xero). It becomes a new document
+  there; the old company's document is unchanged. The
+  `reservation.erp_id_held_by_other_company` refusal no longer occurs. See
+  [Switching company](accounting-erp-screens.html#switching-company).
+- Rate limits: the per-app quota (`429 rate_limit.quota_exceeded`) stays at
+  3,000 requests a minute by default and can be raised for one app to a whole
+  multiple of that on request. On a signed `/v1` request the `429` body's
+  `detail` states the limit in force for your app. The pre-authentication
+  IP shield (`429 rate_limit.shield_shed`) is now 30,000 requests a minute.
+  No action needed.
 - Meetings: a meeting's title and times are erased 90 days after the meeting
   ended (or its create failed) and 90 days after the connection is
   disconnected, or sooner on request through support. A meeting read then
@@ -709,17 +720,6 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
-- Accounting: after a customer switches company, the same `erp_id` can now be
-  sent to the new company (QuickBooks or Xero). It becomes a new document
-  there; the old company's document is unchanged. The
-  `reservation.erp_id_held_by_other_company` refusal no longer occurs. See
-  [Switching company](accounting-erp-screens.html#switching-company).
-- Rate limits: the per-app quota (`429 rate_limit.quota_exceeded`) stays at
-  3,000 requests a minute by default and can be raised for one app to a whole
-  multiple of that on request. On a signed `/v1` request the `429` body's
-  `detail` will state the limit in force for your app. The pre-authentication
-  IP shield (`429 rate_limit.shield_shed`) goes to 30,000 requests a minute.
-  No action needed.
 - SDKs: the TypeScript and Python SDKs 0.2.0 (merged, not yet published) have an `Email`
   client like the PHP one: `connect()` with `principal_ref` and an optional
   label, the signed connect outcome, `disconnect()`, `providers()`, `send()`,

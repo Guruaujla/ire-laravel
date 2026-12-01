@@ -709,6 +709,11 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Accounting: after a customer switches company, the same `erp_id` can now be
+  sent to the new company (QuickBooks or Xero). It becomes a new document
+  there; the old company's document is unchanged. The
+  `reservation.erp_id_held_by_other_company` refusal no longer occurs. See
+  [Switching company](accounting-erp-screens.html#switching-company).
 - Rate limits: the per-app quota (`429 rate_limit.quota_exceeded`) stays at
   3,000 requests a minute by default and can be raised for one app to a whole
   multiple of that on request. On a signed `/v1` request the `429` body's

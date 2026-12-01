@@ -141,12 +141,9 @@ per company, so a switch never moves or overwrites anything:
   not synced in the new one.
 - To put a document into the new company, send it again with its same
   `erp_id` and a new idempotency key. It becomes a new provider document
-  there. Reusing an `erp_id` across companies arrives in a follow-up
-  release, for every app at once. Until then, that write ends
-  `accounting.idempotency_conflict` (with `provider_detail`
-  `reservation.erp_id_held_by_other_company`) and nothing is sent. If the
-  document must go to the new company before then, send it under a distinct
-  `erp_id`, for example with a company prefix.
+  there, and the old company's document is left as it was. Switching back
+  to the old company finds its documents again; a resend there replays the
+  stored result rather than writing a second document.
 - Show the admin which company each synced row went to, from the stored
   `provider_account_id`, so a row from the old company is not mistaken for a
   missing one.

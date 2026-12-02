@@ -883,12 +883,13 @@ refuses the write if they differ from your `after.totals`.
 On QuickBooks, a change to quantity, unit price or amount that keeps the same
 lines also runs as `quickbooks.invoice.update_lines` when the invoice is
 unpaid and has more than one line, more than one tax code, or a non-taxable
-line. The result shape is the same as any update, plus `lines`. The same
-change to a paid or part-paid invoice, or one sent while the runtime cannot
-read the invoice from QuickBooks, is still refused with
-`accounting.capability_unsupported` /
-`quickbooks.invoice_update_expanded_case_unqualified` for now (nothing is
-written); support for paid invoices is coming in a later release.
+line. The result shape is the same as any update, plus `lines`. A paid or
+part-paid invoice keeps its payments and runs as `quickbooks.invoice.update_sparse`
+under the [paid invoice rules](#updating-a-paid-invoice); this works for several
+lines, mixed tax codes and non-taxable lines too, with no per-company step
+for ERP apps.
+An unpaid invoice that the runtime cannot read from QuickBooks at submit also
+runs as `update_sparse`.
 
 Other reads:
 

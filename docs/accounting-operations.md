@@ -880,6 +880,16 @@ refuses the write if they differ from your `after.totals`.
 - The result carries `lines` with the new `provider_line_id`s, and the
   runtime re-records the line map, as for Xero.
 
+On QuickBooks, a change to quantity, unit price or amount that keeps the same
+lines also runs as `quickbooks.invoice.update_lines` when the invoice is
+unpaid and has more than one line, more than one tax code, or a non-taxable
+line. The result shape is the same as any update, plus `lines`. The same
+change to a paid or part-paid invoice, or one sent while the runtime cannot
+read the invoice from QuickBooks, is still refused with
+`accounting.capability_unsupported` /
+`quickbooks.invoice_update_expanded_case_unqualified` for now (nothing is
+written); support for paid invoices is coming in a later release.
+
 Other reads:
 
 - `GET …/documents/{invoice|payment|prepayment}/{erp_id}?tenant_id=…` re-reads the

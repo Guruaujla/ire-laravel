@@ -732,6 +732,14 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Accounting (QuickBooks): an `accounting.invoice.update` that changes
+  quantity, unit price, amount or tax on an unpaid invoice with more than one
+  line, mixed tax codes or a non-taxable line is no longer refused with
+  `accounting.capability_unsupported` /
+  `quickbooks.invoice_update_expanded_case_unqualified`. It runs as
+  `quickbooks.invoice.update_lines` and its result also carries `lines`. No
+  per-company step. The same edit on a paid or part-paid invoice is still
+  refused; support for it is coming in a later release.
 - SDKs: the TypeScript and Python SDKs 0.2.0 (merged, not yet published) have an `Email`
   client like the PHP one: `connect()` with `principal_ref` and an optional
   label, the signed connect outcome, `disconnect()`, `providers()`, `send()`,

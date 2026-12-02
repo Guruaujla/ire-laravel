@@ -15,7 +15,7 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
-## 2026-12-02 (12:15 UTC): production release
+## 2026-12-02 (12:23 UTC): production release
 
 - Accounting (QuickBooks): an `accounting.invoice.update` that changes
   quantity, unit price or amount (tax is recalculated) on a **paid or part-paid** invoice with

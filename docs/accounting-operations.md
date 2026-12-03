@@ -152,7 +152,30 @@ Rules that apply to all of them:
   carry it), which is how QuickBooks recalculates an edited invoice. Two
   `10.05` lines at 13% are `2.62` on create and `2.61` on update. Xero updates
   round per line, as creates do. Sending `tax_lines` replaces this
-  calculation with your own per-component amounts.
+  calculation with your own per-component amounts. On a QuickBooks
+  `accounting.invoice.create`, `tax_lines` must still fit the rounding the
+  invoice is created with, or the request is `409 accounting.tax_mismatch`
+  before anything is sent (until now it failed later, as a job).
+- `expected_totals.tax_rounding` says how you rounded: `per_line` (the
+  default, above) or `per_rate` (one half-up amount per component on that
+  component's whole taxable base, "total-first"). `per_rate` is for
+  `accounting.invoice.create`, `accounting.credit_memo.create` (linked or
+  standalone) and `accounting.refund.create` on QuickBooks where the
+  connection's capabilities show `tax.rounding_per_rate`; Xero refuses it with `422
+  accounting.capability_unsupported`. With `per_rate`, `total_tax` (and
+  `tax_lines`, when sent) must equal that calculation in exact cents. When it
+  gives the same amounts as per-line rounding, the invoice is created exactly
+  as a `per_line` one. Otherwise the runtime sends your per-rate tax to
+  QuickBooks, after checking it against the company's live tax rates: if they
+  differ (for example a rate changed in QuickBooks), the job fails with
+  `accounting.tax_mismatch` (`provider_detail`
+  `quickbooks.invoice_tax_override_rate_changed`) and nothing is sent; refresh
+  the tax code mapping, recompute and resend with a new idempotency key (the
+  same `erp_id` is fine). A credit memo or refund takes its own
+  `tax_rounding` (default `per_line`); nothing links it to the invoice's.
+  Send the invoice's rounding on its reversals so that a full reversal
+  matches it to the cent: with the other rounding, a full reversal can come
+  out a cent over (refused as `accounting.amount_exceeded`) or a cent under.
 - Lines carry `erp_line_id`. The result maps each to a `provider_line_id`;
   refunds and credit memos name the original line by `original_erp_line_id`.
 - `accounting.refund.create` and credit memo `erp_id`s use only letters,
@@ -691,8 +714,11 @@ action from it; never branch on `provider_key`.
   `payment.deposit_account_optional`, `payment.payment_method_optional`,
   `refund.payment_method_optional`, `credit_memo.standalone` (a credit memo
   with no `original_invoice`), `credit_memo.auto_apply_credit` (the
-  connection reports credit the provider applied by itself). New ones may be
-  added. On QuickBooks,
+  connection reports credit the provider applied by itself),
+  `tax.rounding_per_rate` (`expected_totals.tax_rounding` `per_rate` on
+  invoice, credit memo and refund creates; QuickBooks, once qualified for
+  your app). New
+  ones may be added. On QuickBooks,
   `invoice.lower_below_paid` (one payment) and
   `invoice.lower_below_paid_multi_payment` (two or more) are each supported
   once that case is qualified for your app (see [Updating a paid invoice](#updating-a-paid-invoice)).
@@ -1190,7 +1216,7 @@ the PHP SDK and Laravel package (1.3.1 and later), never on the message.
 | `accounting.revision_conflict` (409) | The document changed since your revision or before-state. | Refresh, reconcile with a person, send as a new business event with a new key. Never retry it blindly. | `review_and_resubmit` |
 | `accounting.invoice_has_payment` (409) | A Xero void of an invoice that has a payment or credit applied. Xero voids only invoices with nothing applied; nothing was sent. QuickBooks voids and deletes such an invoice and leaves the payment unapplied. | Remove the payment in Xero, then resend the void with a new key; or credit the invoice instead. | `review_and_resubmit` |
 | `accounting.amount_exceeded` (409) | A refund over what was paid, a returned or credited line over what remains, or a prepayment `apply` over the invoice's open balance or the prepayment's remaining credit (QuickBooks: refused before anything is sent). | Refresh the invoice (or the prepayment) and reduce the amount; new key (for `apply`, a new application id). | `review_and_resubmit` |
-| `accounting.tax_mismatch` (409) | The ERP's tax does not match the mapped tax codes or the provider's verification. | Recompute tax from the mapped codes or send per-rate `tax_lines`; new key. | `review_and_resubmit` |
+| `accounting.tax_mismatch` (409) | The ERP's tax does not match the mapped tax codes or the provider's verification. With `provider_detail` `quickbooks.invoice_tax_override_rate_changed`, a `per_rate` invoice's tax differs from the company's live QuickBooks rates; nothing was sent. | Recompute tax from the mapped codes (or send `tax_rounding` that matches how you rounded); new key. For `quickbooks.invoice_tax_override_rate_changed`, refresh the tax code mapping first (`fix_setup`). | `review_and_resubmit` |
 | `accounting.document_exists` (409) | The invoice number already exists in the provider (voided ones count), or a customer name or item code does (archived ones count), or a create names the `erp_id` of an invoice or payment that was deleted (an `erp_id` is never reused). On QuickBooks a customer's name must also be unused by any vendor or employee (letter case ignored); the title names the record type and id. A Xero refund the operator closed (left as customer credit, or reconciled by linking a cash refund made by hand) also returns this code. Returned by the submit itself or as the job's error; `candidate_provider_id` names it when known (for a name, only a customer or item you could bind). | For a closed Xero refund, record the final disposition against the original `erp_id` and stop retrying: `candidate_provider_id` names the credit note left as customer credit, or the linked cash refund. Otherwise renumber in the ERP and send with a new key; for a name, rename the record in the ERP, or bind the existing customer or item instead of creating. A Xero credit memo whose number Xero itself refused after the send keeps that answer for its `erp_id`: resend it renumbered under a new `erp_id`. `link` can adopt it only if the runtime created it through `quickbooks()` on this connection; an invoice entered in the provider cannot be linked. | `review_and_resubmit` |
 | `accounting.period_closed` (409) | Dated on or before the provider's closing date. A payment reversal checks the payment's own date, an invoice delete the invoice's date, and a payment update that changes `date` both dates; the provider's own closed-period refusal (QuickBooks fault 6200, the Xero lock date) answers this too. | Re-date it, or reopen the period in the provider, then send with a new key (a reversal cannot be re-dated: reopen the period, then send a new reversal id). A Xero refund whose credit note is already written ends `accounting.refund_incomplete` instead: reopen the period, then resume it with its frozen date. | `review_and_resubmit` |
 | `accounting.before_sync_start` (409) | A new document created before the connection's `sync_start_date`: judged by `erp_created_at` when sent, else by the document date. `compared` says which (`erp_created_at` or `document_date`). | If it was created on or after that day but dated earlier, resend it with `erp_created_at` (same key is fine). Otherwise keep it in the ERP only, or move `sync_start_date` earlier (settings PUT) after matching the period's existing provider records. | `do_not_sync` |

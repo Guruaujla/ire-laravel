@@ -794,3 +794,14 @@ made; each reached production with the next release after it.
   invoice, and a void, delete, update, refund or void of one of its payments
   or prepayments, waits too (`accounting.operation_in_progress`). See
   [Updating a paid invoice](accounting-operations.html#updating-a-paid-invoice).
+- Accounting (QuickBooks): `accounting.invoice.create`,
+  `accounting.credit_memo.create` and `accounting.refund.create` take
+  `expected_totals.tax_rounding`: `per_line` (the default, unchanged) or
+  `per_rate` (tax rounded once per component on its whole base). A `per_rate`
+  document is checked against the company's live tax rates before it is sent;
+  a difference fails the job with `accounting.tax_mismatch` and nothing is
+  sent. Available where the connection's capabilities show the new feature
+  `tax.rounding_per_rate`; Xero refuses `per_rate`. Also, `tax_lines` sent on
+  a QuickBooks invoice, credit memo or refund create that do not fit its rounding are now
+  refused at submit (`409 accounting.tax_mismatch`) instead of failing later
+  as a job. See [Rules that apply to all of them](accounting-operations.html).

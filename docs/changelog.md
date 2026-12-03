@@ -780,3 +780,14 @@ made; each reached production with the next release after it.
   and `decisionFor()`. `Connections.start()` in both SDKs accepts
   `google-mail` and `google-calendar` with `principal_ref`. See
   [SDK versions](email.html#sdk-versions).
+- Accounting (QuickBooks): an `accounting.invoice.update` may lower the
+  total of an invoice below what **two or more** payments paid, like the
+  one-payment case today (new feature `invoice.lower_below_paid_multi_payment`).
+  Results of an update below the amount paid gain `payments` (what each
+  payment applied before and after, and for a prepayment its
+  `application_ids`) and an `excess_left_unapplied` side effect per payment
+  cut. Such an update waits while a change to one of its payments is in
+  progress. While it is in progress, a prepayment apply or unapply on that
+  invoice, and a void, delete, update, refund or void of one of its payments
+  or prepayments, waits too (`accounting.operation_in_progress`). See
+  [Updating a paid invoice](accounting-operations.html#updating-a-paid-invoice).

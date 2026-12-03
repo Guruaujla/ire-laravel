@@ -686,14 +686,16 @@ action from it; never branch on `provider_key`.
   connection's settings sync its record type.
 - `features` are behaviours: `invoice.reference`, `invoice.update_lines` (add,
   remove or re-item lines), `invoice.update_amounts_when_paid`,
-  `invoice.lower_below_paid`, `payment.multi_invoice`,
+  `invoice.lower_below_paid`, `invoice.lower_below_paid_multi_payment`,
+  `payment.multi_invoice`,
   `payment.deposit_account_optional`, `payment.payment_method_optional`,
   `refund.payment_method_optional`, `credit_memo.standalone` (a credit memo
   with no `original_invoice`), `credit_memo.auto_apply_credit` (the
   connection reports credit the provider applied by itself). New ones may be
   added. On QuickBooks,
-  `invoice.lower_below_paid` is supported once that case is qualified for
-  your app (see [Updating a paid invoice](#updating-a-paid-invoice)).
+  `invoice.lower_below_paid` (one payment) and
+  `invoice.lower_below_paid_multi_payment` (two or more) are each supported
+  once that case is qualified for your app (see [Updating a paid invoice](#updating-a-paid-invoice)).
 - `reason` when not available: `provider_unsupported` (the provider has no
   such thing; use `alternative` when set), `not_offered_yet`,
   `not_enabled_for_app`, `disabled` (off for every tenant),
@@ -709,7 +711,7 @@ action from it; never branch on `provider_key`.
 - `side_effects`: what the operation can do to other documents.
   `applied_payments_left_unapplied` (QuickBooks invoice void or delete: an
   applied payment stays, unapplied), `excess_left_unapplied` (QuickBooks
-  payment update), `credit_note_created` (Xero refund: a credit note plus a
+  payment update, and an invoice update below the amount paid), `credit_note_created` (Xero refund: a credit note plus a
   cash refund).
 
 It is advisory. Every write still runs its own checks (sync start date, closed
@@ -824,11 +826,46 @@ ERP's invoice title, at most 255 characters.
     and the applied credit counts as paid. A credit memo or refund written
     through this API still blocks updates of its invoice.
 - **QuickBooks, new total below the amount paid:** allowed for an invoice
-  with exactly one payment, once it is qualified for your app (otherwise
-  `409 accounting.unsupported_change`). The payment stays applied, but only
-  up to the new total, so the result's `balance` is `0.00`. The excess stays on the payment as unapplied credit
-  for the customer. QuickBooks may apply that credit automatically to the
-  same customer's other open invoices; the runtime never moves or refunds it.
+  with one payment (`invoice.lower_below_paid`) or with two or more
+  (`invoice.lower_below_paid_multi_payment`), once that case is qualified for
+  your app (otherwise `409 accounting.unsupported_change`). The payments stay
+  applied only up to the new total, so the result's `balance` is `0.00`. The
+  excess stays on the payments as unapplied credit for the customer.
+  QuickBooks may apply that credit automatically to the same customer's other
+  open invoices; the runtime never moves or refunds it.
+  - With several payments, QuickBooks decides which payment gives up how
+    much (in tests: the latest-dated payment first, and on the same date the
+    one it recorded last). A payment cut to `0.00` is removed from the
+    invoice. The runtime checks the outcome, not the order: the amounts the
+    payments apply add up to the new total and none applies more than before.
+  - The result's `payments` lists each payment that was applied before the
+    update: `provider_id`, `kind` (`prepayment` or `payment` when written
+    through this API, else `unknown`), `erp_id`, `applied_before`,
+    `applied_amount` and `unlinked`. `side_effects` has one
+    `excess_left_unapplied` per payment that was cut, with the amount.
+  - A prepayment's entry also has `application_ids`: the applications this
+    API holds applied to the invoice. When the prepayment is `unlinked`,
+    send `accounting.prepayment.unapply` for each of them so your ledger and
+    ours close; it writes nothing and its `application.amount` is `0.00`. For
+    a prepayment that was only cut, unapply is optional (unapply, then apply
+    the amount you keep under a new id). Until then, a new apply of the same
+    prepayment to the same invoice may report less `auto_applied_amount`
+    than QuickBooks applied by itself, by up to the amount cut.
+  - The result stays within its size limit: when `payments` would not fit,
+    `application_ids` are left out first, then the whole list.
+    `application_ids` are also left out, never cut short, when a prepayment
+    has more than 1,000 applications to the invoice. Your own
+    records of applications to the invoice then tell you what to unapply.
+  - Such an update waits while a change to one of its payments is in
+    progress (a prepayment apply, unapply, refund or void, or a payment void,
+    delete or update): `accounting.operation_in_progress`. The job retries by
+    itself for a while; if it still fails, resend it later with a new
+    `change_id` and key. When that other change needs our support team first,
+    the job fails at once with the same code. In the other direction, while
+    such an update of the invoice is in progress, an apply or unapply of a
+    prepayment to the invoice, and a void, delete or update of one of its
+    payments or a refund or void of one of its prepayments, waits the same
+    way.
 - **Xero:** Xero locks amounts on a paid, part-paid or credited invoice. Such
   an invoice takes only a `due_date` change and line `description` changes:
   send the same lines, quantities, prices, tax codes and `expected_totals` as

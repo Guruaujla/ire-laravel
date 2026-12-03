@@ -15,6 +15,32 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-03 (23:12 UTC): production release
+
+- Accounting (QuickBooks): an `accounting.invoice.update` can now lower the
+  total of an invoice below what **two or more** payments paid, like the
+  one-payment case (new feature `invoice.lower_below_paid_multi_payment`).
+  Results of an update below the amount paid gained `payments` (what each
+  payment applied before and after, and for a prepayment its
+  `application_ids`) and an `excess_left_unapplied` side effect per payment
+  cut. Such an update waits while a change to one of its payments is in
+  progress. While it is in progress, a prepayment apply or unapply on that
+  invoice, and a void, delete, update, refund or void of one of its payments
+  or prepayments, waits too (`accounting.operation_in_progress`). See
+  [Updating a paid invoice](accounting-operations.html#updating-a-paid-invoice).
+- Accounting (QuickBooks): `accounting.invoice.create`,
+  `accounting.credit_memo.create` and `accounting.refund.create` now take
+  `expected_totals.tax_rounding`: `per_line` (the default, unchanged) or
+  `per_rate` (tax rounded once per component on its whole base). A `per_rate`
+  document is checked against the company's live tax rates before it is sent;
+  a difference fails the job with `accounting.tax_mismatch` and nothing is
+  sent. Available where the connection's capabilities show the new feature
+  `tax.rounding_per_rate`; Xero refuses `per_rate`. Also, `tax_lines` sent on
+  a QuickBooks invoice, credit memo or refund create that do not fit its
+  rounding are now refused at submit (`409 accounting.tax_mismatch`) instead
+  of failing later as a job. See
+  [Rules that apply to all of them](accounting-operations.html).
+
 ## 2026-12-03: production release
 
 - Developer MCP server: a hosted MCP server is live at `<runtime>/mcp`
@@ -787,25 +813,3 @@ made; each reached production with the next release after it.
   and `decisionFor()`. `Connections.start()` in both SDKs accepts
   `google-mail` and `google-calendar` with `principal_ref`. See
   [SDK versions](email.html#sdk-versions).
-- Accounting (QuickBooks): an `accounting.invoice.update` may lower the
-  total of an invoice below what **two or more** payments paid, like the
-  one-payment case today (new feature `invoice.lower_below_paid_multi_payment`).
-  Results of an update below the amount paid gain `payments` (what each
-  payment applied before and after, and for a prepayment its
-  `application_ids`) and an `excess_left_unapplied` side effect per payment
-  cut. Such an update waits while a change to one of its payments is in
-  progress. While it is in progress, a prepayment apply or unapply on that
-  invoice, and a void, delete, update, refund or void of one of its payments
-  or prepayments, waits too (`accounting.operation_in_progress`). See
-  [Updating a paid invoice](accounting-operations.html#updating-a-paid-invoice).
-- Accounting (QuickBooks): `accounting.invoice.create`,
-  `accounting.credit_memo.create` and `accounting.refund.create` take
-  `expected_totals.tax_rounding`: `per_line` (the default, unchanged) or
-  `per_rate` (tax rounded once per component on its whole base). A `per_rate`
-  document is checked against the company's live tax rates before it is sent;
-  a difference fails the job with `accounting.tax_mismatch` and nothing is
-  sent. Available where the connection's capabilities show the new feature
-  `tax.rounding_per_rate`; Xero refuses `per_rate`. Also, `tax_lines` sent on
-  a QuickBooks invoice, credit memo or refund create that do not fit its rounding are now
-  refused at submit (`409 accounting.tax_mismatch`) instead of failing later
-  as a job. See [Rules that apply to all of them](accounting-operations.html).

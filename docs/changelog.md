@@ -776,6 +776,10 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Developer MCP server: guide tools serve the API guides (`get_guide`), the
+  accounting and QuickBooks operation catalogs with examples and request
+  validators, and `explain_error` for an error code.
+  See [Developer MCP server](mcp.html).
 - SDKs: the TypeScript and Python SDKs 0.2.0 (merged, not yet published) have an `Email`
   client like the PHP one: `connect()` with `principal_ref` and an optional
   label, the signed connect outcome, `disconnect()`, `providers()`, `send()`,

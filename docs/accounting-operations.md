@@ -161,6 +161,15 @@ Rules that apply to all of them:
   before-state. The runtime never fills them in. A mismatch is `409
   accounting.revision_conflict`: refresh the document, show the difference to
   a person, and build a new business event. Never retry it blindly.
+- A `change_id` names one change of an invoice for good. A retry of the same
+  request reuses it with the same idempotency key. A `change_id` whose earlier
+  request failed after the update was prepared is used up: a request under it
+  with a new idempotency key is answered `409 accounting.revision_conflict` at
+  submit, with nothing admitted or sent. A request with another body under a
+  `change_id` that is completed or still in progress is admitted, then fails
+  as a job with `accounting.revision_conflict`, and nothing is sent. Either
+  way, send the change under a new `change_id` and a new idempotency key. A
+  new `change_id` is always safe to use.
 - The provider's closing date is checked on every write; a write dated on or
   before it is `409 accounting.period_closed`.
 - QuickBooks and Xero: CAD home currency only; unmapped tax codes are refused.

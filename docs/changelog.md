@@ -755,6 +755,13 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Accounting (QuickBooks): an `accounting.invoice.update` under a `change_id`
+  whose earlier request failed, sent with a new idempotency key, is refused at
+  submit with `409 accounting.revision_conflict` and a message that says to
+  use a new `change_id`. Another body under a `change_id` that is completed or
+  in progress fails as a job with `accounting.revision_conflict`. Before, both
+  failed after admission with `accounting.provider_refused`, or were held for
+  manual review. Nothing is sent in any of these cases.
 - Developer MCP server: a hosted MCP server at `<runtime>/mcp`
   (`https://staging.integrationengine.ca/mcp`, `https://api.integrationengine.ca/mcp`)
   for Claude Code, Codex, VS Code, claude.ai and ChatGPT. The agent

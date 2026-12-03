@@ -9,6 +9,10 @@ that is enabled for it; nothing is tied to one product.
 Requests carry your own message id (`external_ref`) and provider-neutral
 fields. They never carry provider ids or raw headers.
 
+Your coding agent can read this guide and check your app's setup, customers and
+failed jobs through the
+[Developer MCP server](https://docs.integrationengine.ca/mcp.html).
+
 Gmail sending is live. `GET /v1/email/providers` lists the operations
 switched on (`operations_enabled`); show the connect button only when a
 provider is `enabled`. Attachments are supported (see

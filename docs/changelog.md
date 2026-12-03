@@ -755,6 +755,14 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Developer MCP server: a hosted MCP server at `<runtime>/mcp`
+  (`https://staging.integrationengine.ca/mcp`, `https://api.integrationengine.ca/mcp`)
+  for Claude Code, Codex, VS Code, claude.ai and ChatGPT. The agent
+  signs in through the Console as you (read only by default, write is a
+  separate tick, 30 days) and reads your apps, keys, team, customers,
+  webhooks, connections, failed jobs, logs, setup checks and usage. My apps gets a **Connect an AI agent** panel with the setup for
+  each agent, and **Connected agents** to revoke one. Write tools come after.
+  See [Developer MCP server](mcp.html).
 - SDKs: the TypeScript and Python SDKs 0.2.0 (merged, not yet published) have an `Email`
   client like the PHP one: `connect()` with `principal_ref` and an optional
   label, the signed connect outcome, `disconnect()`, `providers()`, `send()`,

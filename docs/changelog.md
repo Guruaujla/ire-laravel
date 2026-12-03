@@ -15,6 +15,27 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-03: production release
+
+- Developer MCP server: a hosted MCP server is live at `<runtime>/mcp`
+  (`https://staging.integrationengine.ca/mcp`, `https://api.integrationengine.ca/mcp`)
+  for Claude Code, Codex, Cursor, VS Code, claude.ai and ChatGPT. The agent
+  signs in through the Console as you (read only by default, write is a
+  separate tick, 30 days) and reads your apps, keys, team, customers,
+  webhooks, connections, failed jobs, logs, setup checks and usage. With
+  write access it can create apps, keys and customers, manage the team and
+  webhooks, replay failed jobs and import an app into production; secrets are
+  shown once. My apps has a **Connect an AI agent** panel with the setup for
+  each agent, and **Connected agents** to revoke one.
+  See [Developer MCP server](mcp.html).
+- Accounting (QuickBooks): an `accounting.invoice.update` under a `change_id`
+  whose earlier request failed, sent with a new idempotency key, is now refused at
+  submit with `409 accounting.revision_conflict` and a message that says to
+  use a new `change_id`. Another body under a `change_id` that is completed or
+  in progress fails as a job with `accounting.revision_conflict`. Before, both
+  failed after admission with `accounting.provider_refused`, or were held for
+  manual review. Nothing is sent in any of these cases.
+
 ## 2026-12-02 (12:23 UTC): production release
 
 - Accounting (QuickBooks): an `accounting.invoice.update` that changes
@@ -755,24 +776,6 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
-- Accounting (QuickBooks): an `accounting.invoice.update` under a `change_id`
-  whose earlier request failed, sent with a new idempotency key, is refused at
-  submit with `409 accounting.revision_conflict` and a message that says to
-  use a new `change_id`. Another body under a `change_id` that is completed or
-  in progress fails as a job with `accounting.revision_conflict`. Before, both
-  failed after admission with `accounting.provider_refused`, or were held for
-  manual review. Nothing is sent in any of these cases.
-- Developer MCP server: a hosted MCP server at `<runtime>/mcp`
-  (`https://staging.integrationengine.ca/mcp`, `https://api.integrationengine.ca/mcp`)
-  for Claude Code, Codex, Cursor, VS Code, claude.ai and ChatGPT. The agent
-  signs in through the Console as you (read only by default, write is a
-  separate tick, 30 days) and reads your apps, keys, team, customers,
-  webhooks, connections, failed jobs, logs, setup checks and usage. With
-  write access it can create apps, keys and customers, manage the team and
-  webhooks, replay failed jobs and import an app into production; secrets are
-  shown once. My apps gets a **Connect an AI agent** panel with the setup for
-  each agent, and **Connected agents** to revoke one.
-  See [Developer MCP server](mcp.html).
 - SDKs: the TypeScript and Python SDKs 0.2.0 (merged, not yet published) have an `Email`
   client like the PHP one: `connect()` with `principal_ref` and an optional
   label, the signed connect outcome, `disconnect()`, `providers()`, `send()`,

@@ -802,6 +802,14 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Accounting (QuickBooks): a numbered `accounting.invoice.create` is accepted
+  faster. Its duplicate-number check no longer asks QuickBooks; it checks the
+  invoice numbers sent through the runtime for that company. A number another
+  create already holds is still refused at once with
+  `accounting.document_exists`. A number that exists only in QuickBooks (entered
+  there directly) now fails the job with `accounting.document_exists` instead
+  of the submit. Handle the code in both places, as the
+  [error table](accounting-operations.html#errors) already says.
 - Errors: problem bodies for `accounting.*`, `meetings.*`, `calendar.*` and
   `email.*` codes carry `decision`, `retryable` and, for an accounting
   `fix_setup` refusal such as `accounting.mapping_missing`, `resend_when`.

@@ -2,8 +2,27 @@
 
 Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
-## Unreleased
+## Unreleased (1.18.0)
 
+### Upgrading
+
+- `Ezee\\IntegrationRuntime\\OutboxDecision::for()` now returns `waiting` (new constant
+  `OutboxDecision::WAITING`) for an accounting `fix_setup` refusal such as
+  `accounting.mapping_missing`; it returned `pending`. Handle the new state
+  wherever you switch on outbox states (a `match` with no default arm throws
+  `UnhandledMatchError` on it), and widen an outbox status column that is an
+  enum or has a CHECK constraint. Do not resend `waiting` rows on the pending
+  schedule: resend them when the setup is fixed, or when
+  `OutboxDecision::nextAttemptAt()` says (1 hour, 6 hours, then every 24
+  hours). Meetings, calendar and email `fix_setup` stay `pending`.
+- Nothing changes for an app until it upgrades: an older SDK keeps such a
+  row `pending` and resends it on its usual schedule. The runtime's new
+  `retryable: false` and `resend_when` members tell it the same thing.
+
+- Requires `ezee/integration-runtime-sdk` 1.18.0 (`waiting`,
+  `retryable()`, `resendWhen()`).
+- Docs: outbox pattern, errors table and sync-issues screen updated for
+  `waiting` and the new problem members.
 - `docs/email.md`: `message.from.email` sets the From address (Gmail
   send-as alias); no package code change.
 

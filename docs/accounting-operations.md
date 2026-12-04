@@ -1205,6 +1205,30 @@ now:
 Branch on the problem `code`, or on `RuntimeProblemException::decision()` in
 the PHP SDK and Laravel package (1.3.1 and later), never on the message.
 
+Every refusal in the table below that has a documented decision also carries
+its guidance in the body (`accounting.provider_refused` does not: its action
+depends on the provider's reason): `decision` (the same value as
+`decision()`), `retryable` (`true` only for `retry_same_request`: resending
+the same request later can succeed)
+and, for a `fix_setup` refusal, `resend_when`: what has to happen before you
+resend the same request unchanged.
+
+| `resend_when` | Codes | Resend when |
+| --- | --- | --- |
+| `mapping_ready` | `accounting.mapping_missing` | The named mapping is written (a person maps it in your ERP, or a bind). |
+| `document_linked` | `accounting.document_unlinked` | The parent document is linked: its `accounting.document.status_changed` webhook, or its own job completed. |
+| `setting_changed` | `accounting.record_type_disabled` | Your ERP turns the record type on with `PUT …/settings`. |
+| `connection_changed` | `accounting.no_accounting_connection`, `accounting.multiple_accounting_connections`, `accounting.connection_exists`, `accounting.reconnect_required` | The customer connects, disconnects the extra connection, or reconnects (`connection.*` webhooks). |
+
+A `fix_setup` refusal fails identically until then. Do not resend it on a
+timer (see [the outbox pattern](#reliable-delivery-the-outbox-pattern)).
+`accounting.mapping_missing` names one missing mapping at a time: after you
+map it, the next attempt can name another (for example the invoice's items
+after its customer), so map everything the document uses before resending.
+In the PHP SDK, `$e->retryable()` and `$e->resendWhen()` read these members
+(TypeScript `retryable()` / `resendWhen()`; Python `retryable()` /
+`resend_when()`), and fall back to the SDK's own table for an older runtime.
+
 | Code (HTTP) | Meaning | Do | `decision()` |
 | --- | --- | --- | --- |
 | `accounting.mapping_missing` (409) | An ERP customer, item or code has no usable mapping. `mapping_kind`, `mapping_erp_code` and `mapping_state` say what to map; `mapping_state` `inactive` or `drifted` means the mapped provider record was archived, deleted or is no longer usable for the kind. | Map it, then resend the same request. | `fix_setup` |
@@ -1290,15 +1314,24 @@ feed. Make every send durable on the ERP side:
 
    | State | From | Do |
    | --- | --- | --- |
-   | `pending` | A send that threw `retry_same_request` or `fix_setup` (such as a payment whose invoice is not linked yet), any 5xx, network error or timeout | Resend later with the same key; honour `Retry-After`. Count attempts and escalate a row that stays pending. |
+   | `pending` | A send that threw `retry_same_request`, any 5xx, network error or timeout | Resend later with the same key; honour `Retry-After`. Count attempts and escalate a row that stays pending. |
+   | `waiting` | A send that threw an accounting `fix_setup` refusal (a missing mapping, a payment whose invoice is not linked yet, a record type turned off, a connection problem) | Do **not** resend on the pending schedule: the same request fails until the setup changes. Show the row to a person ("Map customer C-123"). Resend it with the same key when the setup is fixed: when the body's `resend_when` happens (for a missing mapping, as soon as a person maps it), else on a slow fallback of 1 hour, 6 hours, then every 24 hours (`OutboxDecision::nextAttemptAt()`). |
    | `failed` | `fix_request`, `review_and_resubmit`; `accounting.before_sync_start` with `compared` `document_date`; and every failed job that is not `skipped` or `needs_person` (a same-key resend returns the same failed job) | Show the reason. After the fix (for a backdated create: add `erp_created_at`), send it with a **new** key and the same `erp_id`; the runtime never creates a second provider document for one `erp_id`. |
    | `skipped` | `do_not_sync` | Keep it in the ERP only; do not resend. |
    | `needs_person` | `stop_and_reconcile`, `ask_operator`, `fix_credentials`, anything unknown | Stop. Never resend under a new key. |
 
 5. **Send in order**: an invoice before its payments, refunds and credit
    memos.
-6. **Alert on age**: a row still without a `job_id` after about 30 minutes
-   means a send is not getting through.
+6. **Alert on age**: a `pending` row still without a `job_id` after about 30
+   minutes means a send is not getting through. A `waiting` row is not a
+   delivery fault: show it to the person who can fix the setup instead of
+   alerting on it.
+
+`OutboxDecision::nextAttemptAt($state, $attempts, $now)` (TypeScript
+`outboxNextAttemptAt`; Python `outbox_next_attempt_at`) returns when the
+scheduler may next resend a row: 5 minutes for `pending` (or `Retry-After`
+when longer), 1 hour, 6 hours, then 24 hours for `waiting`, and never for
+`failed`, `skipped` and `needs_person`.
 
 A "send again" action for several documents is a loop over their rows; the
 runtime rate-limits per connection and answers `429` with `Retry-After`. The

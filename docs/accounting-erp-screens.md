@@ -450,7 +450,7 @@ A row gets there in one of two ways:
 
 | `decision()` | Message and action |
 | --- | --- |
-| `fix_setup` | The setup is missing something. For `accounting.mapping_missing`, say "Map {mapping_kind} {mapping_erp_code}" and link to screen 3 or 4. For a disabled record type, link to screen 2. For an unlinked document or a connection problem, link to screen 1. After the fix, **Retry** resends the same stored request. |
+| `fix_setup` | The setup is missing something; the outbox row is `waiting`. For `accounting.mapping_missing`, say "Map {mapping_kind} {mapping_erp_code}" and link to screen 3 or 4. For a disabled record type, link to screen 2. For an unlinked document or a connection problem, link to screen 1. Do not retry on a timer. After the fix (the body's `resend_when`), **Retry** resends the same stored request; resend the row automatically when a person saves the mapping. One mapping is named at a time, so the retry can name the next one. |
 | `review_and_resubmit` | Show the problem: revision conflict, amount, tax, duplicate number or closed period. The person corrects the ERP document. **Resubmit** sends a new request with a new event id. |
 | `do_not_sync` | "Kept in the ERP only", with the reason: before the sync start date, or unsupported by the provider. No retry, except `accounting.before_sync_start` with `compared` `document_date`: if the document was created on or after the sync start date, resend it with `erp_created_at`. |
 | `retry_same_request` | "Will retry automatically". Resend the same request after `Retry-After`. |

@@ -62,7 +62,8 @@ change when the tenant's provider changes.
 8. **A dead-lettered or unknown financial outcome is reconciled, not resubmitted.**
 9. Branch on `RuntimeProblemException::decision()` or `problemCode`, never on message text.
    For `accounting.*`: `fix_setup` = fix the mapping/settings/link/connection, then
-   resend the same saved request; `review_and_resubmit` = refresh, a person reviews,
+   resend the same saved request (never on a timer: the outbox row is `waiting`
+   until the fix; `$e->resendWhen()` says what to wait for); `review_and_resubmit` = refresh, a person reviews,
    new business event with a new key; `do_not_sync` = keep it in the ERP only.
    The table is in `accounting-operations.md` "Errors". Keep a pending outbox row per
    document and map failures with `OutboxDecision::for($e)` ("Reliable delivery").

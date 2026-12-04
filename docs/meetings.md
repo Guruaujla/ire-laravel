@@ -319,8 +319,9 @@ started and ended:
   With nothing read before, the read answers `429 meetings.rate_limited`
   (honor `Retry-After`), `409 meetings.connection_not_active` or
   `503 meetings.provider_unavailable`.
-- A meeting still `creating`, or `failed`, answers
-  `409 meetings.meeting_not_started`. If the tenant reconnected another
+- A meeting still `creating` answers `409 meetings.meeting_not_started`: read
+  again later. A `failed` meeting answers `409 meetings.meeting_not_active`:
+  reading again cannot help; create it again. If the tenant reconnected another
   account, the read answers `409 meetings.account_changed`.
 - At most the 10 newest calls of one meeting are listed.
 
@@ -488,11 +489,11 @@ After connecting:
 | 409 `meetings.meeting_ended` | The `external_ref`'s meeting was ended; create with a new `external_ref` |
 | 409 `meetings.request_superseded` | This create or end was never admitted and another write took the meeting; read it, then send again with a new key if still needed |
 | 404 `meetings.meeting_not_found` | Wrong `meeting_ref` or connection |
-| 409 `meetings.meeting_not_active` | Nothing to update or end |
+| 409 `meetings.meeting_not_active` | Nothing to update or end; on an artifacts read, the create failed |
 | 409 `meetings.update_in_progress` | Another update of this meeting is in flight; retry once it finishes |
 | 409 `meetings.update_superseded` | This update was never sent and another write took the meeting; send it again with a new key |
 | 409 `meetings.account_changed` | The tenant reconnected another account; reconnect the account that created the meeting to update, end or read it |
-| 409 `meetings.meeting_not_started` | The meeting's create is in flight or failed; nothing to read yet |
+| 409 `meetings.meeting_not_started` | The meeting's create is in flight; read again later |
 | 404 `meetings.operation_not_found` | No operation with this `job_id` for the tenant |
 | 429 `meetings.rate_limited` | Wait for `Retry-After`, then retry (with the same key for a write) |
 | 503 `meetings.state_unavailable` | Retry with the same key |

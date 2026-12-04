@@ -82,7 +82,9 @@ class AccountingSyncService
         try {
             $receipt = IntegrationRuntime::accounting()->submit($sync->request);
         } catch (RuntimeProblemException $e) {
-            // fix_setup: map the code or change the setting, then call submit() again.
+            // fix_setup: map the code or change the setting, then call submit() again
+            // (do not resend it on a timer: it fails identically until then;
+            // OutboxDecision::for() calls this row `waiting`).
             // review_and_resubmit: a person corrects the document; that is a new business event.
             $sync->update(['status' => $e->decision(), 'error_code' => $e->problemCode]);
             throw $e;

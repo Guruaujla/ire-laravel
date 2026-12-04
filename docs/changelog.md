@@ -802,6 +802,21 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Errors: problem bodies for `accounting.*`, `meetings.*`, `calendar.*` and
+  `email.*` codes carry `decision`, `retryable` and, for an accounting
+  `fix_setup` refusal such as `accounting.mapping_missing`, `resend_when`.
+  A refusal with `retryable: false` fails identically until something
+  changes: do not resend it on a timer. See
+  [Accounting operations, Errors](accounting-operations.html#errors).
+- SDKs (PHP and Laravel 1.18.0, TypeScript and Python, not yet published):
+  new outbox state `waiting` for an accounting `fix_setup` refusal (it was
+  `pending`), `OutboxDecision::nextAttemptAt()` (1 hour, 6 hours, then every
+  24 hours for `waiting`), and `retryable()` / `resendWhen()` on the problem
+  exception. Upgrading: handle `waiting` wherever you switch on outbox states
+  (a PHP `match` with no default arm throws on it), widen any outbox status
+  column that is an enum or has a CHECK constraint, and stop resending
+  `waiting` rows on the `pending` schedule. See
+  [the outbox pattern](accounting-operations.html#reliable-delivery-the-outbox-pattern).
 - Developer MCP server: guide tools serve the API guides (`get_guide`), the
   accounting and QuickBooks operation catalogs with examples and request
   validators, and `explain_error` for an error code.

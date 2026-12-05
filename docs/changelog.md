@@ -802,6 +802,11 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Developer MCP server: agents that support Client ID Metadata Documents
+  (CIMD), such as Claude, Claude Code and VS Code, sign in with their
+  published document instead of registering. Registration (DCR) still works.
+  The sign-in page shows the domain that serves the agent's document, and
+  the same return-site list applies. See [Sign in](mcp.html#sign-in).
 - Accounting (QuickBooks): a numbered `accounting.invoice.create` is accepted
   faster. Its duplicate-number check no longer asks QuickBooks; it checks the
   invoice numbers sent through the runtime for that company. A number another

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ezee\IntegrationRuntime\Laravel\Tests;
 
 use Ezee\IntegrationRuntime\Laravel\Events\AccountingDocumentStatusChanged;
+use Ezee\IntegrationRuntime\Laravel\Events\AccountingMappingReady;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionReconnectRequired;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionStatusChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\MeetingArtifactsReady;
@@ -216,6 +217,40 @@ final class WebhookTest extends TestCase
             && $e->event->meetingArtifactsStage() === 'final'
             && $e->event->connectionId() === 'conn_1');
         Event::assertNotDispatched(ConnectionStatusChanged::class);
+        Event::assertNotDispatched(SyncJobCompleted::class);
+    }
+
+    public function test_a_mapping_ready_delivery_fires_accounting_mapping_ready_once(): void
+    {
+        $this->fakeRuntime();
+        Event::fake();
+        $body = json_encode([
+            'schema_version' => 1,
+            'delivery_id' => 'dlv_ready',
+            'event_id' => 'conn_1:accounting.mapping.ready:abc',
+            'event_type' => 'accounting.mapping.ready',
+            'occurred_at' => '2026-12-04T09:00:00.000Z',
+            'app_id' => 'app_erp',
+            'tenant_id' => 'tnt_1',
+            'data' => [
+                'connection_id' => 'conn_1',
+                'provider_key' => 'quickbooks',
+                'provider_account_id' => '9341458526548316',
+                'ready_at' => '2026-12-04T08:59:30.000Z',
+                'mappings' => [['kind' => 'customer', 'erp_code' => 'C-123', 'waiting_writes' => 4]],
+                'more' => false,
+            ],
+        ], JSON_THROW_ON_ERROR);
+        $this->deliver($body)->assertOk();
+        $this->deliver($body)->assertOk(); // redelivery, same delivery_id
+
+        Event::assertDispatchedTimes(AccountingMappingReady::class, 1);
+        Event::assertDispatched(AccountingMappingReady::class, fn(AccountingMappingReady $e) => $e->tenantId === 'tnt_1'
+            && $e->connectionId === 'conn_1'
+            && $e->providerKey === 'quickbooks'
+            && $e->providerAccountId === '9341458526548316'
+            && $e->mappings === [['kind' => 'customer', 'erp_code' => 'C-123', 'waiting_writes' => 4]]
+            && $e->more === false);
         Event::assertNotDispatched(SyncJobCompleted::class);
     }
 

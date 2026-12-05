@@ -39,7 +39,8 @@ Owners add webhooks on the app page in the Console (**Webhooks**):
   `accounting.document.status_changed`. `quickbooks.transaction.status_changed`
   the three opt-in [connection events](#connection) (`connection.connected`,
   `connection.reconnect_required`, `connection.disconnected`) and the opt-in
-  [`meeting.artifacts_ready`](#meetingartifacts_ready) are offered but not
+  [`meeting.artifacts_ready`](#meetingartifacts_ready) and the opt-in
+  [`accounting.mapping.ready`](#accountingmappingready) are offered but not
   ticked. The reserved `sync_job.failed` is not offered.
 
 A webhook with **no filter** (every event type except the explicit-only ones,
@@ -47,7 +48,8 @@ below) is never created by the Console's form. It exists only when it was
 registered without an event list through the Console's API, carried over by an
 import from the Sandbox, or set up by the runtime team. The Console shows its events as "All events except
 accounting.document.status_changed, connection.connected,
-connection.reconnect_required, connection.disconnected, meeting.artifacts_ready".
+connection.reconnect_required, connection.disconnected, meeting.artifacts_ready,
+accounting.mapping.ready".
 
 An app can have up to 5 webhooks that are active or paused. The page shows the signing **secret** once, in
 the `.env` block (`INTEGRATION_RUNTIME_WEBHOOK_SECRET`). It is 32 random bytes
@@ -153,15 +155,16 @@ receiver then answers `200` and fires `WebhookReceived`. From Laravel package
 | `connection.reconnect_required` | A connection's provider authorization stopped working. The customer must [reconnect](#reconnect-a-customer). | **No: explicit-only** |
 | `connection.disconnected` | A connection that had been connected was disconnected. | **No: explicit-only** |
 | `meeting.artifacts_ready` | A meeting's recording or transcript links are ready (stage `available`), or its answer stopped changing (stage `final`). | **No: explicit-only** |
+| `accounting.mapping.ready` | Mappings that earlier writes were refused for (`accounting.mapping_missing`) were written: resend those writes once. | **No: explicit-only** |
 | `webhook.test` | An owner sent a [test event](#send-a-test-event) to this one webhook. **Not subscribable**: not offered in the Console and refused at registration. | **No: never subscribed** |
 
 **Explicit-only.** `accounting.document.status_changed`, the three
-`connection.*` events and `meeting.artifacts_ready` are sent only to webhooks
-whose event list names them. A
+`connection.*` events, `meeting.artifacts_ready` and `accounting.mapping.ready`
+are sent only to webhooks whose event list names them. A
 webhook with no filter never receives them, so adding them did not change what
 existing receivers get. The Console ticks `accounting.document.status_changed`
-by default for a new webhook; the `connection.*` events and
-`meeting.artifacts_ready` are opt-in.
+by default for a new webhook; the `connection.*` events,
+`meeting.artifacts_ready` and `accounting.mapping.ready` are opt-in.
 
 A webhook with no filter receives every other event type, and may receive event
 types added in a later release. Verify the signature, then answer `2xx` and
@@ -445,6 +448,75 @@ is first checked gets only `final`. The event id is
 (`meetingRef()`, `meetingArtifactsStage()`); Laravel package 1.13.0 fires
 `MeetingArtifactsReady`. Earlier versions from 1.3.3 accept the deliveries
 (answer `200`) but fire only `WebhookReceived`.
+
+### `accounting.mapping.ready`
+
+A write refused with `409 accounting.mapping_missing` fails the same way until
+the named customer, item, tax code or account is mapped. The runtime records
+each such refusal against the mapping it needs. When that mapping is written
+(a person maps it in your ERP, a bind, or a customer or item create that
+links the record), this event says so: resend the writes that waited on it,
+once, each with the same idempotency key it was refused under (schema
+`AccountingMappingReadyWebhookPayload`). When the mapping already existed and
+the provider record behind it was archived or changed, only a mapping to
+another record, or reactivating it, sends the event; a write that keeps the
+same record does not, because the resend would be refused again. The same
+holds for a Xero tax code whose live tax rate is unusable (inactive, compound
+or not for sales): fix the rate in Xero, then resend.
+
+```json
+{
+  "schema_version": 1,
+  "delivery_id": "0190d3e1-7c10-7a00-9c40-2f3e4a5b6c7d",
+  "event_id": "conn_example_1:accounting.mapping.ready:3f9a…",
+  "event_type": "accounting.mapping.ready",
+  "occurred_at": "2026-12-04T10:15:02.118Z",
+  "app_id": "app_example",
+  "tenant_id": "tnt_example_1",
+  "data": {
+    "connection_id": "conn_example_1",
+    "provider_key": "quickbooks",
+    "provider_account_id": "9341458526548316",
+    "ready_at": "2026-12-04T10:14:40.512Z",
+    "mappings": [
+      { "kind": "customer", "erp_code": "C-123", "waiting_writes": 4 },
+      { "kind": "item", "erp_code": "SKU-9", "waiting_writes": 1 }
+    ],
+    "more": false
+  }
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `connection_id`, `provider_key` | string | The accounting connection. |
+| `provider_account_id` | string | The provider company the mappings belong to (QuickBooks realm id or Xero tenant id). |
+| `ready_at` | string | When the latest listed mapping was written. |
+| `mappings` | array | Up to 100 mappings, each `kind` (as in `PUT …/mappings/{kind}/{erp_code}`), `erp_code` and `waiting_writes` (distinct refused writes waiting on it). |
+| `more` | boolean | True when more mappings were written than one event lists; they follow in the next event a minute later. |
+
+- **Coalesced.** One event per connection per minute at most, however many
+  mappings were written: a bulk bind of 5,000 customers sends a handful of
+  events, not 5,000.
+- **No ERP ids or amounts.** Read which writes waited with
+  [`GET /v1/accounting/connections/{id}/waiting-writes?status=ready`](accounting-operations.md#writes-waiting-on-a-mapping),
+  or resend every outbox row in state `waiting` for that mapping.
+- **Written, not proven.** A mapping counts as written only when it is usable
+  (an active provider record; a tax code also needs its provider tax code).
+  The next write still runs every check, so a resend can be refused for
+  another reason, for example the invoice's item after its customer.
+- **Current company only.** Waits recorded against the company a connection
+  was bound to before a reconnect to another company are never announced, and
+  an event queued before such a reconnect is not sent (its delivery is skipped
+  with `accounting_mapping_ready_stale`).
+- **Not kept.** An event recorded while no active webhook wants it is not sent
+  later; the waiting-writes read still lists the waits.
+
+**PHP and Laravel:** SDK 1.18.0 adds `WebhookEvent::ACCOUNTING_MAPPING_READY`
+(read `data` from `$payload`); Laravel package 1.18.0 fires
+`AccountingMappingReady`. Earlier versions from 1.3.3 accept the deliveries
+(answer `200`) but fire only `WebhookReceived`. TypeScript and Python export
+`ACCOUNTING_MAPPING_READY`.
 
 ## Reconnect a customer
 
@@ -747,4 +819,5 @@ The **Webhooks** page shows these on a delivery that did not succeed:
 | `endpoint_url_rejected` | The URL failed the destination rules when it was due to be sent. | No |
 | `endpoint_inactive`, `endpoint_not_found` | The webhook was paused, revoked or removed before sending. | No (skipped) |
 | `quickbooks_status_binding_stale`, `accounting_status_binding_stale` | The connection was re-authorized or the document link changed before sending, so the old status was not sent. | No (skipped) |
+| `accounting_mapping_ready_stale` | The connection moved to another provider company before sending, so the old company's mapping-ready event was not sent. | No (skipped) |
 | `secret_decrypt_failed` | The runtime could not use the webhook's secret. Contact support. | No |

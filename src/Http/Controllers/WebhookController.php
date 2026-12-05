@@ -8,6 +8,7 @@ use Ezee\IntegrationRuntime\Client;
 use Ezee\IntegrationRuntime\Exception\WebhookVerificationException;
 use Ezee\IntegrationRuntime\Jobs;
 use Ezee\IntegrationRuntime\Laravel\Events\AccountingDocumentStatusChanged;
+use Ezee\IntegrationRuntime\Laravel\Events\AccountingMappingReady;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionReconnectRequired;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionStatusChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\MeetingArtifactsReady;
@@ -24,8 +25,9 @@ use Illuminate\Http\Response;
 use Psr\Log\LoggerInterface;
 
 /**
- * Receives `sync_job.*`, `accounting.document.status_changed`, `connection.*`
- * and `webhook.test` deliveries: verify first, dedupe on delivery_id,
+ * Receives `sync_job.*`, `accounting.document.status_changed`,
+ * `accounting.mapping.ready`, `connection.*`, `meeting.artifacts_ready` and
+ * `webhook.test` deliveries: verify first, dedupe on delivery_id,
  * fire events, answer 2xx fast. Heavy listener work belongs on a queue.
  */
 final class WebhookController
@@ -88,6 +90,9 @@ final class WebhookController
             // A literal too: older SDKs accept it as an unknown type.
             if ($event->eventType === 'meeting.artifacts_ready') {
                 $events->dispatch(MeetingArtifactsReady::fromWebhook($event));
+            }
+            if ($event->eventType === 'accounting.mapping.ready') {
+                $events->dispatch(AccountingMappingReady::fromWebhook($event));
             }
             if ($event->eventType === 'webhook.test') {
                 $data = $event->payload['data'] ?? null;

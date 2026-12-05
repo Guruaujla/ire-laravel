@@ -19,6 +19,8 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
   row `pending` and resends it on its usual schedule. The runtime's new
   `retryable: false` and `resend_when` members tell it the same thing.
 
+- New event `AccountingMappingReady`, fired for an `accounting.mapping.ready`
+  delivery (`connectionId`, `providerKey`, `readyAt`, `mappings`, `more`).
 - Requires `ezee/integration-runtime-sdk` 1.18.0 (`waiting`,
   `retryable()`, `resendWhen()`).
 - Docs: outbox pattern, errors table and sync-issues screen updated for

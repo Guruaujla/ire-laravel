@@ -1215,7 +1215,7 @@ resend the same request unchanged.
 
 | `resend_when` | Codes | Resend when |
 | --- | --- | --- |
-| `mapping_ready` | `accounting.mapping_missing` | The named mapping is written (a person maps it in your ERP, or a bind). |
+| `mapping_ready` | `accounting.mapping_missing` | The named mapping is fixed (a person maps it in your ERP, or a bind): the [`accounting.mapping.ready`](webhooks.md#accountingmappingready) webhook, or `status=ready` on [waiting writes](#writes-waiting-on-a-mapping). |
 | `document_linked` | `accounting.document_unlinked` | The parent document is linked: its `accounting.document.status_changed` webhook, or its own job completed. |
 | `setting_changed` | `accounting.record_type_disabled` | Your ERP turns the record type on with `PUT …/settings`. |
 | `connection_changed` | `accounting.no_accounting_connection`, `accounting.multiple_accounting_connections`, `accounting.connection_exists`, `accounting.reconnect_required` | The customer connects, disconnects the extra connection, or reconnects (`connection.*` webhooks). |
@@ -1228,6 +1228,33 @@ after its customer), so map everything the document uses before resending.
 In the PHP SDK, `$e->retryable()` and `$e->resendWhen()` read these members
 (TypeScript `retryable()` / `resendWhen()`; Python `retryable()` /
 `resend_when()`), and fall back to the SDK's own table for an older runtime.
+
+A refusal that repeats an earlier one (the same request body, under any
+idempotency key) also carries `repeat_count`: how many times it was refused.
+It is still a `409` with the full checks run, so a resend after the mapping
+is written is accepted at once; a growing `repeat_count` means something
+resends on a timer.
+
+### Writes waiting on a mapping
+
+`GET /v1/accounting/connections/{id}/waiting-writes?tenant_id=…&status=open|ready`
+lists the writes refused with `accounting.mapping_missing`, grouped by the
+mapping they wait on: `kind`, `erp_code`, `refusal_count`, `waiting_writes`
+and up to 25 `writes` (`operation`, `erp_id`, `attempts`, `last_attempt_at`).
+`status=open` (the default) lists what to map now; `status=ready` lists
+mappings fixed since their last refusal (mapped, mapped to another provider
+record, or reactivated): resend those writes once. Newest wait first; follow
+`next_cursor` (`limit` 1 to 100, default 50). A write that succeeds, or that is
+refused for another reason (other than a temporary `429` or `503`), leaves
+the list; a wait with no refusal for 30
+days expires.
+Only the connection's current company is listed.
+
+Use it when your ERP does not take the
+[`accounting.mapping.ready`](webhooks.md#accountingmappingready) webhook, or to
+show a person what to map. SDKs: PHP `Accounting::waitingWrites()`,
+TypeScript `waitingWrites()`, Python `waiting_writes()`. The Console shows the
+same list per customer under **Stuck writes**.
 
 | Code (HTTP) | Meaning | Do | `decision()` |
 | --- | --- | --- | --- |
@@ -1315,7 +1342,7 @@ feed. Make every send durable on the ERP side:
    | State | From | Do |
    | --- | --- | --- |
    | `pending` | A send that threw `retry_same_request`, any 5xx, network error or timeout | Resend later with the same key; honour `Retry-After`. Count attempts and escalate a row that stays pending. |
-   | `waiting` | A send that threw an accounting `fix_setup` refusal (a missing mapping, a payment whose invoice is not linked yet, a record type turned off, a connection problem) | Do **not** resend on the pending schedule: the same request fails until the setup changes. Show the row to a person ("Map customer C-123"). Resend it with the same key when the setup is fixed: when the body's `resend_when` happens (for a missing mapping, as soon as a person maps it), else on a slow fallback of 1 hour, 6 hours, then every 24 hours (`OutboxDecision::nextAttemptAt()`). |
+   | `waiting` | A send that threw an accounting `fix_setup` refusal (a missing mapping, a payment whose invoice is not linked yet, a record type turned off, a connection problem) | Do **not** resend on the pending schedule: the same request fails until the setup changes. Show the row to a person ("Map customer C-123"). Resend it with the same key when the setup is fixed: when the body's `resend_when` happens (for a missing mapping, on the [`accounting.mapping.ready`](webhooks.md#accountingmappingready) webhook or a [`waiting-writes`](#writes-waiting-on-a-mapping) read with `status=ready`), else on a slow fallback of 1 hour, 6 hours, then every 24 hours (`OutboxDecision::nextAttemptAt()`). |
    | `failed` | `fix_request`, `review_and_resubmit`; `accounting.before_sync_start` with `compared` `document_date`; and every failed job that is not `skipped` or `needs_person` (a same-key resend returns the same failed job) | Show the reason. After the fix (for a backdated create: add `erp_created_at`), send it with a **new** key and the same `erp_id`; the runtime never creates a second provider document for one `erp_id`. |
    | `skipped` | `do_not_sync` | Keep it in the ERP only; do not resend. |
    | `needs_person` | `stop_and_reconcile`, `ask_operator`, `fix_credentials`, anything unknown | Stop. Never resend under a new key. |

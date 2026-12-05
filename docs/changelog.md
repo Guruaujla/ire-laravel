@@ -802,6 +802,19 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Accounting: writes refused with `accounting.mapping_missing` are recorded
+  against the mapping they need. New opt-in webhook `accounting.mapping.ready`
+  says when those mappings are written (one event per connection per minute,
+  up to 100 mappings), and `GET /v1/accounting/connections/{id}/waiting-writes`
+  lists the waiting writes (`status=open` to map, `status=ready` to resend). A
+  repeated refusal of the same request body carries `repeat_count` and is
+  still a `409` with every check run, so a resend after the mapping is
+  written is accepted at once. The Console shows **Stuck writes** per
+  customer. SDKs: `Accounting::waitingWrites()` (TypeScript `waitingWrites()`,
+  Python `waiting_writes()`), `ACCOUNTING_MAPPING_READY`, and the Laravel
+  event `AccountingMappingReady`. See
+  [Writes waiting on a mapping](accounting-operations.html#writes-waiting-on-a-mapping)
+  and [`accounting.mapping.ready`](webhooks.html#accountingmappingready).
 - Developer MCP server: agents that support Client ID Metadata Documents
   (CIMD), such as Claude, Claude Code and VS Code, sign in with their
   published document instead of registering. Registration (DCR) still works.

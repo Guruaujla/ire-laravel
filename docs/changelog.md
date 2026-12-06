@@ -15,6 +15,50 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-06: production release
+
+- Performance: production's databases and connection coordinators moved to
+  eastern North America, next to where most requests arrive. Writes such as
+  the signed-request nonce now take about 45 ms instead of about 100 ms. No
+  change to the API.
+- Accounting: writes refused with `accounting.mapping_missing` are recorded
+  against the mapping they need. New opt-in webhook `accounting.mapping.ready`
+  says when those mappings are written (one event per connection per minute,
+  up to 100 mappings), and `GET /v1/accounting/connections/{id}/waiting-writes`
+  lists the waiting writes (`status=open` to map, `status=ready` to resend). A
+  repeated refusal of the same request body carries `repeat_count` and is
+  still a `409` with every check run, so a resend after the mapping is
+  written is accepted at once. The Console shows **Stuck writes** per
+  customer. The SDK methods, `Accounting::waitingWrites()` (TypeScript `waitingWrites()`,
+  Python `waiting_writes()`), `ACCOUNTING_MAPPING_READY`, and the Laravel
+  event `AccountingMappingReady`, arrive with the SDK release under Coming
+  next. See
+  [Writes waiting on a mapping](accounting-operations.html#writes-waiting-on-a-mapping)
+  and [`accounting.mapping.ready`](webhooks.html#accountingmappingready).
+- Developer MCP server: agents that support Client ID Metadata Documents
+  (CIMD), such as Claude, Claude Code and VS Code, sign in with their
+  published document instead of registering. Registration (DCR) still works.
+  The sign-in page shows the domain that serves the agent's document, and
+  the same return-site list applies. See [Sign in](mcp.html#sign-in).
+- Accounting (QuickBooks): a numbered `accounting.invoice.create` is accepted
+  faster. Its duplicate-number check no longer asks QuickBooks; it checks the
+  invoice numbers sent through the runtime for that company. A number another
+  create already holds is still refused at once with
+  `accounting.document_exists`. A number that exists only in QuickBooks (entered
+  there directly) now fails the job with `accounting.document_exists` instead
+  of the submit. Handle the code in both places, as the
+  [error table](accounting-operations.html#errors) already says.
+- Errors: problem bodies for `accounting.*`, `meetings.*`, `calendar.*` and
+  `email.*` codes carry `decision`, `retryable` and, for an accounting
+  `fix_setup` refusal such as `accounting.mapping_missing`, `resend_when`.
+  A refusal with `retryable: false` fails identically until something
+  changes: do not resend it on a timer. See
+  [Accounting operations, Errors](accounting-operations.html#errors).
+- Developer MCP server: guide tools serve the API guides (`get_guide`), the
+  accounting and QuickBooks operation catalogs with examples and request
+  validators, and `explain_error` for an error code.
+  See [Developer MCP server](mcp.html).
+
 ## 2026-12-03 (23:12 UTC): production release
 
 - Accounting (QuickBooks): an `accounting.invoice.update` can now lower the
@@ -802,38 +846,6 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
-- Accounting: writes refused with `accounting.mapping_missing` are recorded
-  against the mapping they need. New opt-in webhook `accounting.mapping.ready`
-  says when those mappings are written (one event per connection per minute,
-  up to 100 mappings), and `GET /v1/accounting/connections/{id}/waiting-writes`
-  lists the waiting writes (`status=open` to map, `status=ready` to resend). A
-  repeated refusal of the same request body carries `repeat_count` and is
-  still a `409` with every check run, so a resend after the mapping is
-  written is accepted at once. The Console shows **Stuck writes** per
-  customer. SDKs: `Accounting::waitingWrites()` (TypeScript `waitingWrites()`,
-  Python `waiting_writes()`), `ACCOUNTING_MAPPING_READY`, and the Laravel
-  event `AccountingMappingReady`. See
-  [Writes waiting on a mapping](accounting-operations.html#writes-waiting-on-a-mapping)
-  and [`accounting.mapping.ready`](webhooks.html#accountingmappingready).
-- Developer MCP server: agents that support Client ID Metadata Documents
-  (CIMD), such as Claude, Claude Code and VS Code, sign in with their
-  published document instead of registering. Registration (DCR) still works.
-  The sign-in page shows the domain that serves the agent's document, and
-  the same return-site list applies. See [Sign in](mcp.html#sign-in).
-- Accounting (QuickBooks): a numbered `accounting.invoice.create` is accepted
-  faster. Its duplicate-number check no longer asks QuickBooks; it checks the
-  invoice numbers sent through the runtime for that company. A number another
-  create already holds is still refused at once with
-  `accounting.document_exists`. A number that exists only in QuickBooks (entered
-  there directly) now fails the job with `accounting.document_exists` instead
-  of the submit. Handle the code in both places, as the
-  [error table](accounting-operations.html#errors) already says.
-- Errors: problem bodies for `accounting.*`, `meetings.*`, `calendar.*` and
-  `email.*` codes carry `decision`, `retryable` and, for an accounting
-  `fix_setup` refusal such as `accounting.mapping_missing`, `resend_when`.
-  A refusal with `retryable: false` fails identically until something
-  changes: do not resend it on a timer. See
-  [Accounting operations, Errors](accounting-operations.html#errors).
 - SDKs (PHP and Laravel 1.18.0, TypeScript and Python, not yet published):
   new outbox state `waiting` for an accounting `fix_setup` refusal (it was
   `pending`), `OutboxDecision::nextAttemptAt()` (1 hour, 6 hours, then every
@@ -843,10 +855,6 @@ made; each reached production with the next release after it.
   column that is an enum or has a CHECK constraint, and stop resending
   `waiting` rows on the `pending` schedule. See
   [the outbox pattern](accounting-operations.html#reliable-delivery-the-outbox-pattern).
-- Developer MCP server: guide tools serve the API guides (`get_guide`), the
-  accounting and QuickBooks operation catalogs with examples and request
-  validators, and `explain_error` for an error code.
-  See [Developer MCP server](mcp.html).
 - SDKs: the TypeScript and Python SDKs 0.2.0 (merged, not yet published) have an `Email`
   client like the PHP one: `connect()` with `principal_ref` and an optional
   label, the signed connect outcome, `disconnect()`, `providers()`, `send()`,

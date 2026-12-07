@@ -15,6 +15,20 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-07: PHP SDK and Laravel package 1.18.0
+
+- New outbox state `waiting` for an accounting `fix_setup` refusal (it was
+  `pending`), `OutboxDecision::nextAttemptAt()` (1 hour, 6 hours, then every
+  24 hours for `waiting`), `retryable()` / `resendWhen()` on the problem
+  exception, `Accounting::waitingWrites()`,
+  `WebhookEvent::ACCOUNTING_MAPPING_READY` and the Laravel event
+  `AccountingMappingReady`. The Laravel package requires the SDK at
+  `^1.18.0`. Upgrading: handle `waiting` wherever you switch on outbox
+  states (a PHP `match` with no default arm throws on it), widen any outbox
+  status column that is an enum or has a CHECK constraint, and stop
+  resending `waiting` rows on the `pending` schedule. See
+  [the outbox pattern](accounting-operations.html#reliable-delivery-the-outbox-pattern).
+
 ## 2026-12-06: production release
 
 - Performance: production's databases and connection coordinators moved to
@@ -29,10 +43,8 @@ made; each reached production with the next release after it.
   repeated refusal of the same request body carries `repeat_count` and is
   still a `409` with every check run, so a resend after the mapping is
   written is accepted at once. The Console shows **Stuck writes** per
-  customer. The SDK methods, `Accounting::waitingWrites()` (TypeScript `waitingWrites()`,
-  Python `waiting_writes()`), `ACCOUNTING_MAPPING_READY`, and the Laravel
-  event `AccountingMappingReady`, arrive with the SDK release under Coming
-  next. See
+  customer. The SDK methods arrived with PHP and Laravel 1.18.0 (above); TypeScript and
+  Python are under Coming next. See
   [Writes waiting on a mapping](accounting-operations.html#writes-waiting-on-a-mapping)
   and [`accounting.mapping.ready`](webhooks.html#accountingmappingready).
 - Developer MCP server: agents that support Client ID Metadata Documents
@@ -846,15 +858,11 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
-- SDKs (PHP and Laravel 1.18.0, TypeScript and Python, not yet published):
-  new outbox state `waiting` for an accounting `fix_setup` refusal (it was
-  `pending`), `OutboxDecision::nextAttemptAt()` (1 hour, 6 hours, then every
-  24 hours for `waiting`), and `retryable()` / `resendWhen()` on the problem
-  exception. Upgrading: handle `waiting` wherever you switch on outbox states
-  (a PHP `match` with no default arm throws on it), widen any outbox status
-  column that is an enum or has a CHECK constraint, and stop resending
-  `waiting` rows on the `pending` schedule. See
-  [the outbox pattern](accounting-operations.html#reliable-delivery-the-outbox-pattern).
+- SDKs: the TypeScript and Python SDKs (merged, not yet published) gained the
+  same `waiting` outbox state, `outboxNextAttemptAt()` (Python
+  `outbox_next_attempt_at()`), `retryable()` / `resendWhen()` (Python
+  `resend_when()`) and `waitingWrites()` (Python `waiting_writes()`) as PHP
+  1.18.0.
 - SDKs: the TypeScript and Python SDKs 0.2.0 (merged, not yet published) have an `Email`
   client like the PHP one: `connect()` with `principal_ref` and an optional
   label, the signed connect outcome, `disconnect()`, `providers()`, `send()`,

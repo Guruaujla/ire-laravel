@@ -2,7 +2,7 @@
 
 Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
-## Unreleased (1.18.0)
+## 1.18.0 (2026-12-06)
 
 ### Upgrading
 

@@ -875,3 +875,7 @@ made; each reached production with the next release after it.
   credentials are checked with the carrier, stored encrypted and never
   returned. No carrier takes credentials yet; Canpar and Purolator come with
   the Shipping API.
+- Shipping API groundwork: a hosted form where the customer types their own
+  carrier credentials (`POST /v1/connections/credentials/connect-session`
+  returns a single-use link; the connect-session read gives the outcome), and
+  a "Connect with credentials" link in the developer portal.

@@ -898,3 +898,7 @@ made; each reached production with the next release after it.
   carrier credentials (`POST /v1/connections/credentials/connect-session`
   returns a single-use link; the connect-session read gives the outcome), and
   a "Connect with credentials" link in the developer portal.
+- Shipping API groundwork: a customer can hold several credentials
+  connections for one carrier (for example one per warehouse or shipper
+  account). Each new connect, and each hosted form link, makes a new
+  connection; send `connection_id` to replace one connection's credentials.

@@ -176,6 +176,29 @@ Rules that apply to all of them:
   Send the invoice's rounding on its reversals so that a full reversal
   matches it to the cent: with the other rounding, a full reversal can come
   out a cent over (refused as `accounting.amount_exceeded`) or a cent under.
+- Partial reversals, `tax_rounding` `remainder` (QuickBooks; not on
+  Production yet). When you lower an order and refund or credit the
+  difference, your tax is often "tax before minus tax after": two rounded
+  amounts subtracted. That can be one cent off the tax on the refunded net.
+  Example: invoice net `93.38`, HST 13% `12.14`; after the edit net `64.19`,
+  tax `8.34`; the refund is net `29.19` with tax `3.80`, while 13% of
+  `29.19` rounds to `3.79`. Send `expected_totals.tax_rounding` `remainder`
+  on `accounting.refund.create` or `accounting.credit_memo.create` with
+  `original_invoice`, together with `tax_lines`. Each component's tax may then
+  be the `per_rate` amount or exactly one cent above or below it (a 0%
+  component stays `0.00`); anything wider is `409 accounting.tax_mismatch`
+  and nothing is sent. `tax_lines` are required, and a standalone credit memo
+  cannot use it (both `400 request.validation_failed`). All reversals of an invoice together still can
+  never carry more net, tax or total than the invoice (`accounting.amount_exceeded`),
+  so the cent cannot add up past the invoice's tax. Before sending, the
+  runtime checks the tax against the company's live rates, as with
+  `per_rate`. Tax equal to the `per_line` result is sent as a `per_line`
+  document, and tax equal to the `per_rate` result as a `per_rate` one (which
+  needs `tax.rounding_per_rate` when it differs from per-line). Only tax that
+  differs from both needs `tax.rounding_remainder` in the connection's
+  capabilities; otherwise it is refused with
+  `accounting.capability_unsupported` before anything is sent. Xero refuses
+  `remainder` with `422 accounting.capability_unsupported`.
 - Lines carry `erp_line_id`. The result maps each to a `provider_line_id`;
   refunds and credit memos name the original line by `original_erp_line_id`.
 - `accounting.refund.create` and credit memo `erp_id`s use only letters,
@@ -736,7 +759,8 @@ action from it; never branch on `provider_key`.
   connection reports credit the provider applied by itself),
   `tax.rounding_per_rate` (`expected_totals.tax_rounding` `per_rate` on
   invoice, credit memo and refund creates; QuickBooks, once qualified for
-  your app). New
+  your app), `tax.rounding_remainder` (`tax_rounding` `remainder` on a refund
+  or credit memo of an invoice; QuickBooks, once qualified for your app). New
   ones may be added. On QuickBooks,
   `invoice.lower_below_paid` (one payment) and
   `invoice.lower_below_paid_multi_payment` (two or more) are each supported

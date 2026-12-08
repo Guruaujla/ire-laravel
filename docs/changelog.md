@@ -858,6 +858,15 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Accounting (QuickBooks): `accounting.refund.create` and
+  `accounting.credit_memo.create` with `original_invoice` will take
+  `expected_totals.tax_rounding` `remainder`, for tax computed as "tax before
+  minus tax after" when an order is lowered: each component's tax may be the
+  `per_rate` amount or exactly one cent above or below it, with `tax_lines`.
+  All reversals of an invoice still never exceed its tax. Available where the
+  connection's capabilities show the new feature `tax.rounding_remainder`;
+  Xero refuses `remainder`. See
+  [Rules that apply to all of them](accounting-operations.html).
 - Accounting (QuickBooks): tax codes whose rate has a history, such as the
   Saskatchewan "GST/PST SK" and "PST SK" codes (PST 5% until 2017-03-22, then
   6%), can be mapped and used. They were refused as not usable. The runtime

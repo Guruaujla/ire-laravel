@@ -858,6 +858,16 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Accounting (QuickBooks): tax codes whose rate has a history, such as the
+  Saskatchewan "GST/PST SK" and "PST SK" codes (PST 5% until 2017-03-22, then
+  6%), can be mapped and used. They were refused as not usable. The runtime
+  uses the rate in force today. A new invoice, credit memo or refund dated
+  before that rate started is `409 accounting.tax_mismatch`, because
+  QuickBooks would tax it at the earlier rate. Tax codes whose rate has ended
+  (the old HST NB, NL and PE codes) stay not usable and now carry
+  `unusable_detail` naming the end date. See
+  [Tax](accounting-operations.html).
+
 - SDKs: the TypeScript and Python SDKs (merged, not yet published) gained the
   same `waiting` outbox state, `outboxNextAttemptAt()` (Python
   `outbox_next_attempt_at()`), `retryable()` / `resendWhen()` (Python

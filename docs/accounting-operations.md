@@ -196,6 +196,25 @@ Rules that apply to all of them:
 - The provider's closing date is checked on every write; a write dated on or
   before it is `409 accounting.period_closed`.
 - QuickBooks and Xero: CAD home currency only; unmapped tax codes are refused.
+- QuickBooks tax rates with a history (for example "PST (SK) on sales": 5%
+  until 2017-03-22, then 6%) can be mapped. The runtime uses the rate in force
+  today: PST SK shows `rate_percent` 6 and GST/PST SK shows 11 (GST 5% plus
+  PST 6%). Because QuickBooks charges such a rate by the document date, an
+  `accounting.invoice.create`, `accounting.credit_memo.create` (linked or
+  standalone) or `accounting.refund.create` dated before the current rate
+  started (2017-03-23 for Saskatchewan PST) is `409 accounting.tax_mismatch`,
+  and nothing is sent. A refund or credit memo is checked on its own date. A
+  lines change to an invoice dated before it fails as a job with
+  `accounting.tax_mismatch` (`provider_detail`
+  `quickbooks.invoice_update_tax_rate_date`); a lines change naming a rate
+  with no single rate in force today (ended, or a change scheduled for a
+  future date) fails the same way with
+  `quickbooks.invoice_update_tax_rate_unusable`. Voids, deletes, payments,
+  applies and unapplies are not affected. A tax code whose rate has ended (the
+  old "HST NB", "HST NL" and "HST PE" codes, replaced by the "2016" codes)
+  stays `usable: false`, with an `unusable_detail` naming the end date; map
+  the current code instead. A rate with a change scheduled for a future date
+  cannot be used until that date passes.
 
 ### Retainers and wallets
 
@@ -1267,7 +1286,7 @@ same list per customer under **Stuck writes**.
 | `accounting.revision_conflict` (409) | The document changed since your revision or before-state. | Refresh, reconcile with a person, send as a new business event with a new key. Never retry it blindly. | `review_and_resubmit` |
 | `accounting.invoice_has_payment` (409) | A Xero void of an invoice that has a payment or credit applied. Xero voids only invoices with nothing applied; nothing was sent. QuickBooks voids and deletes such an invoice and leaves the payment unapplied. | Remove the payment in Xero, then resend the void with a new key; or credit the invoice instead. | `review_and_resubmit` |
 | `accounting.amount_exceeded` (409) | A refund over what was paid, a returned or credited line over what remains, or a prepayment `apply` over the invoice's open balance or the prepayment's remaining credit (QuickBooks: refused before anything is sent). | Refresh the invoice (or the prepayment) and reduce the amount; new key (for `apply`, a new application id). | `review_and_resubmit` |
-| `accounting.tax_mismatch` (409) | The ERP's tax does not match the mapped tax codes or the provider's verification. With `provider_detail` `quickbooks.invoice_tax_override_rate_changed`, a `per_rate` invoice's tax differs from the company's live QuickBooks rates; nothing was sent. | Recompute tax from the mapped codes (or send `tax_rounding` that matches how you rounded); new key. For `quickbooks.invoice_tax_override_rate_changed`, refresh the tax code mapping first (`fix_setup`). | `review_and_resubmit` |
+| `accounting.tax_mismatch` (409) | The ERP's tax does not match the mapped tax codes or the provider's verification. With `provider_detail` `quickbooks.invoice_tax_override_rate_changed`, a `per_rate` invoice's tax differs from the company's live QuickBooks rates; nothing was sent. On QuickBooks, a document dated before a mapped tax rate's current rate started (a rate with a history, such as Saskatchewan PST) is also refused this way (`provider_detail` `quickbooks.invoice_update_tax_rate_date` on an invoice lines change). | Recompute tax from the mapped codes (or send `tax_rounding` that matches how you rounded); new key. For `quickbooks.invoice_tax_override_rate_changed` and `quickbooks.invoice_update_tax_rate_unusable`, refresh the tax code mapping first (`fix_setup`). For a document dated before the current rate (`quickbooks.invoice_update_tax_rate_date`, or the same refusal at submit), change the date or use a tax code for the earlier rate. | `review_and_resubmit` |
 | `accounting.document_exists` (409) | The invoice number already exists in the provider (voided ones count), or a customer name or item code does (archived ones count), or a create names the `erp_id` of an invoice or payment that was deleted (an `erp_id` is never reused). On QuickBooks a customer's name must also be unused by any vendor or employee (letter case ignored); the title names the record type and id. A Xero refund the operator closed (left as customer credit, or reconciled by linking a cash refund made by hand) also returns this code. Returned by the submit itself or as the job's error; `candidate_provider_id` names it when known (for a name, only a customer or item you could bind). | For a closed Xero refund, record the final disposition against the original `erp_id` and stop retrying: `candidate_provider_id` names the credit note left as customer credit, or the linked cash refund. Otherwise renumber in the ERP and send with a new key; for a name, rename the record in the ERP, or bind the existing customer or item instead of creating. A Xero credit memo whose number Xero itself refused after the send keeps that answer for its `erp_id`: resend it renumbered under a new `erp_id`. `link` can adopt it only if the runtime created it through `quickbooks()` on this connection; an invoice entered in the provider cannot be linked. | `review_and_resubmit` |
 | `accounting.period_closed` (409) | Dated on or before the provider's closing date. A payment reversal checks the payment's own date, an invoice delete the invoice's date, and a payment update that changes `date` both dates; the provider's own closed-period refusal (QuickBooks fault 6200, the Xero lock date) answers this too. | Re-date it, or reopen the period in the provider, then send with a new key (a reversal cannot be re-dated: reopen the period, then send a new reversal id). A Xero refund whose credit note is already written ends `accounting.refund_incomplete` instead: reopen the period, then resume it with its frozen date. | `review_and_resubmit` |
 | `accounting.before_sync_start` (409) | A new document created before the connection's `sync_start_date`: judged by `erp_created_at` when sent, else by the document date. `compared` says which (`erp_created_at` or `document_date`). | If it was created on or after that day but dated earlier, resend it with `erp_created_at` (same key is fine). Otherwise keep it in the ERP only, or move `sync_start_date` earlier (settings PUT) after matching the period's existing provider records. | `do_not_sync` |

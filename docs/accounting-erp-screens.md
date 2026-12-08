@@ -210,7 +210,9 @@ duplicates.
    already belongs to another record. Grey out a candidate with
    `usable: false` and show its `unusable_reason` (`inactive`: archived in
    the provider; `not_usable_for_kind`: for example a QuickBooks Category
-   item). Show each candidate's `match_reasons` (`email`, `sku`, `name`,
+   item, or a QuickBooks tax code whose rate has ended). When a tax code has
+   `unusable_detail`, show it: it names the date the rate ended and says to
+   use the current code. Show each candidate's `match_reasons` (`email`, `sku`, `name`,
    `tax_number`, `account_number`, `loose_name` when the names are equal
    only once punctuation and spacing are ignored, or `rate` for a tax code
    offered by its rate). A `loose_name`, `tax_number` or `account_number`

@@ -870,3 +870,8 @@ made; each reached production with the next release after it.
   and `decisionFor()`. `Connections.start()` in both SDKs accepts
   `google-mail` and `google-calendar` with `principal_ref`. See
   [SDK versions](email.html#sdk-versions).
+- Shipping API groundwork: connections that use the customer's own carrier
+  API credentials instead of OAuth (`POST /v1/connections/credentials`). The
+  credentials are checked with the carrier, stored encrypted and never
+  returned. No carrier takes credentials yet; Canpar and Purolator come with
+  the Shipping API.

@@ -176,8 +176,7 @@ Rules that apply to all of them:
   Send the invoice's rounding on its reversals so that a full reversal
   matches it to the cent: with the other rounding, a full reversal can come
   out a cent over (refused as `accounting.amount_exceeded`) or a cent under.
-- Partial reversals, `tax_rounding` `remainder` (QuickBooks; not on
-  Production yet). When you lower an order and refund or credit the
+- Partial reversals, `tax_rounding` `remainder` (QuickBooks). When you lower an order and refund or credit the
   difference, your tax is often "tax before minus tax after": two rounded
   amounts subtracted. That can be one cent off the tax on the refunded net.
   Example: invoice net `93.38`, HST 13% `12.14`; after the edit net `64.19`,

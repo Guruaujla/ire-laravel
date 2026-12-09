@@ -15,6 +15,32 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-09: production release
+
+- Accounting (QuickBooks): `accounting.refund.create` and
+  `accounting.credit_memo.create` with `original_invoice` take
+  `expected_totals.tax_rounding` `remainder`, for tax computed as "tax before
+  minus tax after" when an order is lowered: each component's tax may be the
+  `per_rate` amount or exactly one cent above or below it, with `tax_lines`.
+  All reversals of an invoice still never exceed its tax. Available where the
+  connection's capabilities show the new feature `tax.rounding_remainder`;
+  Xero refuses `remainder`. See
+  [Rules that apply to all of them](accounting-operations.html).
+- Accounting (QuickBooks): tax codes whose rate has a history, such as the
+  Saskatchewan "GST/PST SK" and "PST SK" codes (PST 5% until 2017-03-22, then
+  6%), can be mapped and used. They were refused as not usable before. The runtime
+  uses the rate in force today. A new invoice, credit memo or refund dated
+  before that rate started is `409 accounting.tax_mismatch`, because
+  QuickBooks would tax it at the earlier rate. Tax codes whose rate has ended
+  (the old HST NB, NL and PE codes) stay not usable and now carry
+  `unusable_detail` naming the end date. See
+  [Tax](accounting-operations.html).
+- Telephony and Shipping groundwork (database tables, credentials
+  connections, PBX routes) reached production switched off. Nothing changes
+  for you yet: no provider takes credentials in production, and the
+  Telephony and Shipping items stay under Coming next until they are
+  switched on.
+
 ## 2026-12-07: PHP SDK and Laravel package 1.18.0
 
 - New outbox state `waiting` for an accounting `fix_setup` refusal (it was
@@ -857,25 +883,6 @@ made; each reached production with the next release after it.
   `rate_limit.quota_exceeded`) with `Retry-After`.
 
 ## Coming next (not in production yet)
-
-- Accounting (QuickBooks): `accounting.refund.create` and
-  `accounting.credit_memo.create` with `original_invoice` will take
-  `expected_totals.tax_rounding` `remainder`, for tax computed as "tax before
-  minus tax after" when an order is lowered: each component's tax may be the
-  `per_rate` amount or exactly one cent above or below it, with `tax_lines`.
-  All reversals of an invoice still never exceed its tax. Available where the
-  connection's capabilities show the new feature `tax.rounding_remainder`;
-  Xero refuses `remainder`. See
-  [Rules that apply to all of them](accounting-operations.html).
-- Accounting (QuickBooks): tax codes whose rate has a history, such as the
-  Saskatchewan "GST/PST SK" and "PST SK" codes (PST 5% until 2017-03-22, then
-  6%), can be mapped and used. They were refused as not usable. The runtime
-  uses the rate in force today. A new invoice, credit memo or refund dated
-  before that rate started is `409 accounting.tax_mismatch`, because
-  QuickBooks would tax it at the earlier rate. Tax codes whose rate has ended
-  (the old HST NB, NL and PE codes) stay not usable and now carry
-  `unusable_detail` naming the end date. See
-  [Tax](accounting-operations.html).
 
 - SDKs: the TypeScript and Python SDKs (merged, not yet published) gained the
   same `waiting` outbox state, `outboxNextAttemptAt()` (Python

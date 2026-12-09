@@ -902,3 +902,13 @@ made; each reached production with the next release after it.
   connections for one carrier (for example one per warehouse or shipper
   account). Each new connect, and each hosted form link, makes a new
   connection; send `connection_id` to replace one connection's credentials.
+- Telephony API (PBX servers: FusionPBX and PBXware): connect a customer's
+  PBX server with its host and API key (from your backend or through the
+  hosted form), with an optional declared version, lowest accepted versions
+  and required capabilities; a per-connection write switch; capabilities;
+  reads of PBX tenants, extensions, SIP sign-in details, phone numbers, ring
+  groups, IVR menus, queues, conferences, voicemail, call records, recordings
+  and call counts, paged with a cursor; and audio downloads with `Range`.
+  `Telephony` clients in the PHP SDK (and Laravel `telephony()`), TypeScript
+  and Python. Changing a PBX comes later. See
+  [Telephony API](telephony.html).

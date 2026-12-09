@@ -2,6 +2,13 @@
 
 Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
+## Unreleased
+
+- `IntegrationRuntime::telephony()` returns the PHP SDK's new `Telephony`
+  (PBX servers; not available in production yet). Needs the next
+  `ezee/integration-runtime-sdk` release.
+- `docs/telephony.md`: the Telephony API guide.
+
 ## 1.18.0 (2026-12-06)
 
 ### Upgrading

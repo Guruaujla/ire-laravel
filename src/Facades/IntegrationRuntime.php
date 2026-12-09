@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static \Ezee\IntegrationRuntime\Calendar calendar()
  * @method static \Ezee\IntegrationRuntime\Email email()
  * @method static \Ezee\IntegrationRuntime\Meetings meetings()
+ * @method static \Ezee\IntegrationRuntime\Telephony telephony()
  * @method static \Ezee\IntegrationRuntime\Providers providers()
  * @method static \Ezee\IntegrationRuntime\Connections connections()
  * @method static \Ezee\IntegrationRuntime\TenantClient tenants()

@@ -16,6 +16,7 @@ use Ezee\IntegrationRuntime\OperationReceipt;
 use Ezee\IntegrationRuntime\Meetings;
 use Ezee\IntegrationRuntime\Providers;
 use Ezee\IntegrationRuntime\QuickBooks;
+use Ezee\IntegrationRuntime\Telephony;
 use Ezee\IntegrationRuntime\TenantClient;
 
 /**
@@ -82,6 +83,12 @@ final class IntegrationRuntime
     public function meetings(): Meetings
     {
         return new Meetings($this->client);
+    }
+
+    /** The Telephony API (`/v1/telephony/*`): connect and read PBX servers. Not available in production yet. */
+    public function telephony(): Telephony
+    {
+        return new Telephony($this->client);
     }
 
     /** The providers your app can connect, by category (`GET /v1/providers`). */

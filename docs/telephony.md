@@ -574,10 +574,15 @@ $outcome = $telephony->create($tenantId, $connectionId, $pbxTenantId, 'extension
 if (! Telephony::isFinished($outcome)) {
     $outcome = $telephony->waitFor($tenantId, $outcome['job_id']);
 }
-if ($outcome['status'] === 'failed' && ($outcome['error']['may_have_been_sent'] ?? true)) {
-    // Send the same request with the same key: read back, never sent twice.
+if ($outcome['status'] === 'failed') {
+    if (Telephony::mayHaveBeenSent($outcome)) {
+        // Send the same request with the same key: read back, never sent twice.
+    } elseif (($id = Telephony::partiallyAppliedId($outcome)) !== null) {
+        // The object exists as $id: update it with the fields in Telephony::errorFields($outcome).
+    } else {
+        // Fix the cause ($outcome['error']['message'], Telephony::errorFields($outcome)), then use a new key.
+    }
 }
-// Otherwise fix the cause in $outcome['error'] (message, fields) and use a new key.
 $telephony->update($tenantId, $connectionId, $pbxTenantId, 'ring-groups', $ringGroupId, 'rg-7-rename', ['name' => 'Sales']);
 $telephony->delete($tenantId, $connectionId, $pbxTenantId, 'extensions', $extensionId, 'ext-201-delete');
 ```
@@ -600,6 +605,9 @@ let outcome = await telephony.create(tenantId, connectionId, pbxTenantId, "exten
   name: "Front desk",
 });
 if (!Telephony.isFinished(outcome)) outcome = await telephony.waitFor(tenantId, String(outcome.job_id));
+if (outcome.status === "failed" && Telephony.mayHaveBeenSent(outcome)) {
+  // Send the same request with the same key, never a new one.
+}
 ```
 
 Python:
@@ -620,6 +628,8 @@ outcome = telephony.create(
 )
 if not Telephony.is_finished(outcome):
     outcome = telephony.wait_for(tenant_id, outcome["job_id"])
+if outcome["status"] == "failed" and Telephony.may_have_been_sent(outcome):
+    pass  # send the same request with the same key, never a new one
 ```
 
 Other methods: `connectSession`/`connect_session`, `connectResult`,
@@ -627,5 +637,8 @@ Other methods: `connectSession`/`connect_session`, `connectResult`,
 `pbxTenant`/`pbx_tenant`, `get` (one resource by id), `sipCredentials`,
 `voicemailMessages`, `stats`, `voicemailAudio`, `createPbxTenant`/
 `create_pbx_tenant`, `deleteVoicemailMessage`/`delete_voicemail_message`,
-`operation` and `isOutcomeUnknown`/`is_outcome_unknown`. `updatePbxTenant`
+`operation`, `isOutcomeUnknown`/`is_outcome_unknown`,
+`mayHaveBeenSent`/`may_have_been_sent`,
+`partiallyAppliedId`/`partially_applied_id` and
+`errorFields`/`error_fields`. `updatePbxTenant`
 and `deletePbxTenant` need the server owner's switch (see [PBX tenants](#pbx-tenants)).

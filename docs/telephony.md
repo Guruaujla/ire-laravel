@@ -3,12 +3,10 @@
 > **Not available yet.** The Telephony API is being built. No PBX server can
 > be connected in production yet, so every call below answers
 > `404 connection.not_found` there. This page describes the API as it will
-> ship, so you can plan your integration. Changing a PBX (creating
-> extensions, numbers, ring groups and so on) comes later and is not on this
-> page yet.
+> ship, so you can plan your integration.
 
-The Telephony API connects your app to a customer's own PBX server and reads
-it with the same code for every PBX. Two PBX products are supported:
+The Telephony API connects your app to a customer's own PBX server, reads it
+and changes it with the same code for every PBX. Two PBX products are supported:
 FusionPBX (`fusionpbx`) and PBXware (`pbxware`).
 
 How the words map:
@@ -34,6 +32,8 @@ the server, stored encrypted and never returned.
 4. Read what the connection can do (see [Capabilities](#capabilities)).
 5. Read PBX tenants, extensions, numbers, call records and audio (see
    [Reads](#reads)).
+6. To change the PBX, turn the connection's write switch on (see
+   [Settings](#settings)), then send writes (see [Writes](#writes)).
 
 ## Connect a PBX server
 
@@ -150,9 +150,9 @@ Nothing is stored on any of these refusals.
 
 Each PBX connection has two settings:
 
-- `writes_enabled`: whether your app may change this PBX through the API.
-  Off until you turn it on. Writes are not available yet, so this only
-  matters later.
+- `writes_enabled`: whether your app may change this PBX through the API
+  (see [Writes](#writes)). Off until you turn it on. While it is off, every
+  write is refused with `403 telephony.writes_disabled`.
 - `version`: the declared server version, only for a server that does not
   report its own (`version_source` is not `probed`).
 
@@ -300,6 +300,116 @@ streams from the PBX through the runtime and is never stored.
 - PBXware has no audio download (`capabilities` reports
   `vendor_limitation`).
 
+## Writes
+
+Writes create, change and delete objects on the PBX. Each write is applied
+on the PBX as it is written: there is no separate "apply" or "reload" step.
+
+| Method and path (under `/v1/telephony/connections/{connection_id}`) | Operation |
+|---|---|
+| `POST /pbx-tenants` | `pbx_tenants.create` |
+| `PATCH /pbx-tenants/{pbx_tenant}` | `pbx_tenants.update` (operator only, see below) |
+| `DELETE /pbx-tenants/{pbx_tenant}?confirm_code=…` | `pbx_tenants.delete` (operator only, see below) |
+| `POST …/{pbx_tenant}/<resource>` | `<resource>.create` |
+| `PATCH …/{pbx_tenant}/<resource>/{id}` | `<resource>.update` |
+| `DELETE …/{pbx_tenant}/<resource>/{id}` | `<resource>.delete` |
+| `DELETE …/{pbx_tenant}/extensions/{extension}/voicemail/messages/{message}` | `voicemail_messages.delete` |
+
+`<resource>` is one of `extensions`, `dids`, `ring-groups`, `ivrs`,
+`conferences`, `queues`, `queue-agents` and `voicemail-boxes` (the operation
+ids use `_`: `ring_groups.create`). Every write takes `?tenant_id=…` like the
+reads. The [full API reference](reference.html) lists each body's fields.
+
+What every write needs:
+
+- The connection's write switch on (`writes_enabled`), and the operation
+  `supported` in [Capabilities](#capabilities).
+- An `Idempotency-Key` header: 8 to 128 printable ASCII characters, no
+  spaces. Use a new key for each change you mean to make. Without it the write
+  is `400 request.validation_failed`.
+- A JSON body for `POST` and `PATCH`, sent with
+  `Content-Type: application/json` (otherwise
+  `415 telephony.json_required`). `PATCH` changes only the fields you send.
+  A field this API does not know, or this PBX does not support, is
+  `422 telephony.field_not_supported` with the names in `fields`.
+- Fields this PBX requires on a write that the API leaves optional are
+  `422 telephony.validation_failed` with the names in `fields`. On PBXware:
+  `password`, `email` and `name` on an extension create, `trunk_id` on a DID
+  create, `members` on a ring group create, `greeting` and `options` on an
+  IVR create, `country` and `extension_length` on a PBX tenant create, and
+  `agents` on a queue update. On FusionPBX: `domain` on a PBX tenant create.
+  `capabilities` lists these as `required_fields`.
+- Secret fields (SIP `password`, `voicemail_pin`, `pin`) are encrypted until
+  the write is sent, never returned and never logged.
+
+The answer is the write's outcome:
+
+```json
+{
+  "job_id": "…",
+  "operation": "extensions.create",
+  "connection_id": "…",
+  "provider_key": "fusionpbx",
+  "status": "completed",
+  "idempotent_replay": false,
+  "polling_url": "/v1/telephony/operations/…?tenant_id=…",
+  "result": { "id": "…", "resource": { "number": "201" }, "recovered": false, "applied": true },
+  "error": null
+}
+```
+
+- The runtime waits up to about 10 seconds. `200` means the write finished:
+  `status` is `completed` (with `result`) or `failed` (with `error`). `202`
+  means it is still running (`queued` or `processing`): read
+  `GET /v1/telephony/operations/{job_id}?tenant_id=…` (the `polling_url`)
+  until `status` is `completed` or `failed`. A PBXware PBX tenant create takes
+  about 90 seconds.
+- `result.id` is the PBX's id of the object. `result.resource` is the object
+  as the PBX answered the write. It is `null` when the write was found by a
+  read-back (`recovered: true`) or the answer was too large to keep: read the
+  object for it.
+
+### Idempotency and unknown outcomes
+
+A write is sent to the PBX at most once.
+
+- The same `Idempotency-Key` with the same request answers the same write
+  (`idempotent_replay: true`), finished or not. The same key with a different
+  request is `422 telephony.idempotency_conflict`.
+- `error.code` `telephony.outcome_unknown` means the PBX's answer was lost:
+  the change may or may not have been made. Send the same request again with
+  the **same** key. The runtime reads the object back on the PBX and never
+  sends the write a second time.
+- After any other `failed` outcome, also send the same request with the
+  same key once before anything else. If the write may have reached the PBX,
+  the runtime reads it back and answers a new `job_id` with the result. If
+  it answers the same `job_id` with the same failure
+  (`idempotent_replay: true`), nothing reached the PBX: fix the cause, then
+  send the change with a new key. Never send a new key for a change whose
+  same-key retry you have not checked, or the PBX may get it twice.
+
+### PBX tenants
+
+- `pbx_tenants.update` and `pbx_tenants.delete` change a whole customer
+  domain and are for the PBX operator only. They are refused with
+  `422 telephony.capability_not_supported` (reason `operator_grant_required`),
+  and `capabilities` reports them unsupported.
+- PBX tenant `country`, `extension_length`, `national_prefix` and
+  `international_prefix` are write-only: reads do not return them.
+
+### PBX differences
+
+- PBXware cannot remove a key from an IVR menu. An IVR update whose
+  `options` leave out a key the menu has now is not sent: it ends `failed`
+  with `telephony.field_not_supported`. Send every current key, or leave
+  `options` out.
+- PBXware extension passwords are 8 to 128 letters, digits and `% * ! _ -`,
+  with at least one upper-case letter, one lower-case letter, one digit and
+  one of `% * ! _ -`. Another value is not sent: the write ends `failed` with
+  `telephony.validation_failed`. `capabilities` states these rules in
+  `field_rules`.
+- A DID's `trunk_id` is required on PBXware and not taken by FusionPBX.
+
 ## Errors
 
 Switch on `code`, never on the title. Every answer carries a `request_id`;
@@ -350,9 +460,46 @@ Settings, capabilities and reads:
 | 502 | `telephony.provider_error` | The PBX did not answer usably; retry later, then escalate with the request id |
 | 503 | `telephony.provider_unavailable` | The PBX is failing or busy; retry after `Retry-After` |
 
+Writes (refused before anything is sent):
+
+| Status | Code | What to do |
+|---|---|---|
+| 400 | `request.validation_failed` | Send an `Idempotency-Key` of 8 to 128 printable characters, and fix the body |
+| 403 | `telephony.writes_disabled` | Turn on the connection's write switch |
+| 403 | `telephony.operation_disabled` | This write is switched off by the runtime |
+| 409 | `telephony.request_superseded` | A retry of this key replaced the request; send the same request again |
+| 415 | `telephony.json_required` | Send the body with `Content-Type: application/json` |
+| 422 | `telephony.idempotency_conflict` | The key was used for another request; use a new key |
+| 422 | `telephony.field_not_supported` | Leave out the fields in `fields` |
+| 422 | `telephony.validation_failed` | Send the fields in `fields`, which this PBX requires |
+| 422 | `telephony.capability_not_supported` | This connection cannot do the write (`reason`, `missing`) |
+| 503 | `telephony.state_unavailable` | Retry the same request with the same key |
+
+The reads table above applies to writes too (`connection.not_found`,
+`telephony.connection_not_active`, `telephony.rate_limited`,
+`telephony.provider_unavailable` and so on).
+
+A write's `error.code` once it ran (`status` `failed`):
+
+| Code | What happened |
+|---|---|
+| `telephony.outcome_unknown` | The answer was lost. Send the same request with the same key |
+| `telephony.conflict` | The PBX already has an object like this (for example the number is taken) |
+| `telephony.not_found` | The object to change or delete is not on the PBX |
+| `telephony.validation_failed` | The PBX, or this PBX's rules for a field, refused a value |
+| `telephony.field_not_supported` | This PBX cannot make this change (for example remove a PBXware IVR key) |
+| `telephony.write_not_applied` | The PBX did not make the change |
+| `telephony.writes_disabled` | The write switch was turned off before the write was sent |
+| `telephony.operation_disabled` | The write was switched off by the runtime |
+| `telephony.provider_error` | The PBX or the runtime failed; treat any other code the same way |
+
+Before you send a change again with a new key, send the same request with the
+same key, as [Idempotency and unknown outcomes](#idempotency-and-unknown-outcomes)
+says: only a replay of the same `job_id` proves nothing reached the PBX.
+
 ## SDK
 
-The SDK methods are in the next SDK releases. Writes come later.
+The SDK methods are in the next SDK releases.
 
 PHP (Laravel: `IntegrationRuntime::telephony()`):
 
@@ -389,6 +536,21 @@ $audio = $telephony->recordingAudio($tenantId, $connectionId, $pbxTenantId, $rec
 file_put_contents('/tmp/recording.wav', $audio->getBody()->getContents());
 
 $telephony->updateSettings($tenantId, $connectionId, version: '5.3.2');
+
+// Writes: turn the switch on once, then use a new key for each change.
+$telephony->updateSettings($tenantId, $connectionId, writesEnabled: true);
+$outcome = $telephony->create($tenantId, $connectionId, $pbxTenantId, 'extensions', 'ext-201-create',
+    ['number' => '201', 'name' => 'Front desk', 'email' => 'desk@example.com', 'password' => $sipPassword]);
+if (! Telephony::isFinished($outcome)) {
+    $outcome = $telephony->waitFor($tenantId, $outcome['job_id']);
+}
+if (Telephony::isOutcomeUnknown($outcome)) {
+    // Send the same request with the same key: read back, never sent twice.
+}
+// Any other failure: retry once with the same key. Only the same job_id
+// answered again (idempotent_replay) means nothing reached the PBX.
+$telephony->update($tenantId, $connectionId, $pbxTenantId, 'ring-groups', $ringGroupId, 'rg-7-rename', ['name' => 'Sales']);
+$telephony->delete($tenantId, $connectionId, $pbxTenantId, 'extensions', $extensionId, 'ext-201-delete');
 ```
 
 TypeScript:
@@ -403,6 +565,12 @@ const audio = await telephony.recordingAudio(tenantId, connectionId, pbxTenantId
   range: "bytes=0-",
 });
 const bytes = new Uint8Array(await audio.arrayBuffer());
+
+let outcome = await telephony.create(tenantId, connectionId, pbxTenantId, "extensions", "ext-201-create", {
+  number: "201",
+  name: "Front desk",
+});
+if (!Telephony.isFinished(outcome)) outcome = await telephony.waitFor(tenantId, String(outcome.job_id));
 ```
 
 Python:
@@ -416,9 +584,19 @@ connection = telephony.connect(
 page = telephony.list(tenant_id, connection_id, pbx_tenant_id, "extensions", {"limit": 100})
 audio = telephony.recording_audio(tenant_id, connection_id, pbx_tenant_id, recording_id)
 data = audio.content
+
+outcome = telephony.create(
+    tenant_id, connection_id, pbx_tenant_id, "extensions", "ext-201-create",
+    {"number": "201", "name": "Front desk"},
+)
+if not Telephony.is_finished(outcome):
+    outcome = telephony.wait_for(tenant_id, outcome["job_id"])
 ```
 
 Other methods: `connectSession`/`connect_session`, `connectResult`,
 `settings`, `updateSettings`/`update_settings`, `capabilities`,
 `pbxTenant`/`pbx_tenant`, `get` (one resource by id), `sipCredentials`,
-`voicemailMessages`, `stats` and `voicemailAudio`.
+`voicemailMessages`, `stats`, `voicemailAudio`, `createPbxTenant`/
+`create_pbx_tenant`, `deleteVoicemailMessage`/`delete_voicemail_message`,
+`operation` and `isOutcomeUnknown`/`is_outcome_unknown`. `updatePbxTenant`
+and `deletePbxTenant` are refused for now (operator only).

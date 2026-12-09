@@ -908,7 +908,12 @@ made; each reached production with the next release after it.
   and required capabilities; a per-connection write switch; capabilities;
   reads of PBX tenants, extensions, SIP sign-in details, phone numbers, ring
   groups, IVR menus, queues, conferences, voicemail, call records, recordings
-  and call counts, paged with a cursor; and audio downloads with `Range`.
-  `Telephony` clients in the PHP SDK (and Laravel `telephony()`), TypeScript
-  and Python. Changing a PBX comes later. See
+  and call counts, paged with a cursor; audio downloads with `Range`; and
+  writes: create, change and delete extensions, phone numbers, ring groups,
+  IVR menus, queues, queue agents, conferences and voicemail boxes, create
+  PBX tenants and delete voicemail messages. Each write takes an
+  `Idempotency-Key`, is sent to the PBX at most once, and answers within
+  about 10 seconds or with a polling URL; an unknown outcome is resolved by
+  sending the same request with the same key. `Telephony` clients in the PHP
+  SDK (and Laravel `telephony()`), TypeScript and Python. See
   [Telephony API](telephony.html).

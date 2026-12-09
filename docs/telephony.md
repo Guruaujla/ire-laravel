@@ -406,7 +406,13 @@ A write is sent to the PBX at most once.
   (`error.id`) but the parts in `error.fields` were not stored (a PBXware
   queue created without its agents, a FusionPBX DID or IVR whose routing an
   older server dropped). Finish it with an update of `error.id`; do not
-  create it again.
+  create it again. A retried or replayed write that finds the object already
+  written reads those parts back first: while the PBX still holds none of
+  them it reports `telephony.partially_applied` again; once they are set
+  (by you or anyone) it completes. If that read cannot run (for example the
+  key cannot read that object), it completes, so check the object if in
+  doubt. Creating DIDs and IVRs (FusionPBX) or queues (PBXware) therefore
+  also needs read permission on them.
 
 ### PBX tenants
 

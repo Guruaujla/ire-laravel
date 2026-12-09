@@ -148,11 +148,16 @@ Nothing is stored on any of these refusals.
 
 ## Settings
 
-Each PBX connection has two settings:
+Each PBX connection has three settings:
 
 - `writes_enabled`: whether your app may change this PBX through the API
   (see [Writes](#writes)). Off until you turn it on. While it is off, every
   write is refused with `403 telephony.writes_disabled`.
+- `server_admin_writes_enabled`: the server owner's switch. Whether your app
+  may also change the PBX server itself: rename, suspend, resume and delete
+  PBX tenants. Off until an owner of your app turns it on in the developer
+  portal; it cannot be set through the API. It only counts while
+  `writes_enabled` is on.
 - `version`: the declared server version, only for a server that does not
   report its own (`version_source` is not `probed`).
 
@@ -162,6 +167,7 @@ Each PBX connection has two settings:
 {
   "data": {
     "writes_enabled": false,
+    "server_admin_writes_enabled": false,
     "version": "5.3.2",
     "version_source": "declared",
     "version_checked_at": "2026-12-08T10:00:00.000Z",
@@ -173,9 +179,12 @@ Each PBX connection has two settings:
 
 `PATCH` the same path with `writes_enabled`, `version` or both. Fields left
 out keep their value. Turning writes on needs a connected connection; turning
-them off works in any connection status. Setting `version` on a server that
-reports its own is `409 telephony.version_probed`; a version the stored probe
-of the current key contradicts is `422 telephony.version_mismatch`.
+them off works in any connection status. Sending `server_admin_writes_enabled`
+is `422 telephony.field_not_supported`: an app owner sets it in the developer
+portal, and only while `writes_enabled` is on. Setting `version` on a server
+that reports its own is `409 telephony.version_probed`;
+a version the stored probe of the current key contradicts is
+`422 telephony.version_mismatch`.
 
 ## Capabilities
 
@@ -205,8 +214,9 @@ says what this server and API key can do:
 - Each operation id is `supported`, or names a `reason`:
   `vendor_limitation` (this PBX product cannot do it), `instance_permission`
   (the API key lacks the permissions in `missing`), `operation_disabled`
-  (switched off by the runtime) or `writes_disabled` (the connection's write
-  switch is off). Treat an unknown reason as not supported.
+  (switched off by the runtime), `writes_disabled` (the connection's write
+  switch is off) or `server_admin_writes_disabled` (a PBX tenant update or
+  delete while the server owner's switch is off). Treat an unknown reason as not supported.
 - `unsupported_fields`, `required_fields` and `field_rules` describe fields
   this PBX handles differently.
 - The answer reads the stored probe of the current key. `refresh=true` (or
@@ -308,8 +318,8 @@ on the PBX as it is written: there is no separate "apply" or "reload" step.
 | Method and path (under `/v1/telephony/connections/{connection_id}`) | Operation |
 |---|---|
 | `POST /pbx-tenants` | `pbx_tenants.create` |
-| `PATCH /pbx-tenants/{pbx_tenant}` | `pbx_tenants.update` (operator only, see below) |
-| `DELETE /pbx-tenants/{pbx_tenant}?confirm_code=…` | `pbx_tenants.delete` (operator only, see below) |
+| `PATCH /pbx-tenants/{pbx_tenant}` | `pbx_tenants.update` (server owner's switch, see below) |
+| `DELETE /pbx-tenants/{pbx_tenant}?confirm_code=…` | `pbx_tenants.delete` (server owner's switch, see below) |
 | `POST …/{pbx_tenant}/<resource>` | `<resource>.create` |
 | `PATCH …/{pbx_tenant}/<resource>/{id}` | `<resource>.update` |
 | `DELETE …/{pbx_tenant}/<resource>/{id}` | `<resource>.delete` |
@@ -391,9 +401,12 @@ A write is sent to the PBX at most once.
 ### PBX tenants
 
 - `pbx_tenants.update` and `pbx_tenants.delete` change a whole customer
-  domain and are for the PBX operator only. They are refused with
-  `422 telephony.capability_not_supported` (reason `operator_grant_required`),
-  and `capabilities` reports them unsupported.
+  domain. Besides `writes_enabled`, they need the server owner's switch
+  (`server_admin_writes_enabled`), which an owner of your app turns on in the
+  developer portal. While it is off they are refused with
+  `403 telephony.server_admin_writes_disabled` (a write whose switch went off
+  before it was sent ends `failed` with that code, nothing sent), and
+  `capabilities` reports reason `server_admin_writes_disabled`.
 - PBX tenant `country`, `extension_length`, `national_prefix` and
   `international_prefix` are write-only: reads do not return them.
 
@@ -599,4 +612,4 @@ Other methods: `connectSession`/`connect_session`, `connectResult`,
 `voicemailMessages`, `stats`, `voicemailAudio`, `createPbxTenant`/
 `create_pbx_tenant`, `deleteVoicemailMessage`/`delete_voicemail_message`,
 `operation` and `isOutcomeUnknown`/`is_outcome_unknown`. `updatePbxTenant`
-and `deletePbxTenant` are refused for now (operator only).
+and `deletePbxTenant` need the server owner's switch (see [PBX tenants](#pbx-tenants)).

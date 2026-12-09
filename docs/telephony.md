@@ -272,6 +272,10 @@ Time windows are RFC 3339 with seconds and an offset
 `sip-credentials` answers carry the extension's SIP password. They are sent
 with `Cache-Control: no-store` and never logged or stored by the runtime. Do
 not log them either.
+Send `sip-credentials` the PBX tenant `id` and the extension `id`. On
+PBXware it takes ids only: an extension number or a PBX tenant code or name
+is not looked up (no matching id answers `404 telephony.not_found`),
+because an old PBXware id can equal another extension's number.
 
 ### Paging
 

@@ -15,6 +15,18 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-10: PHP SDK and Laravel package 1.19.0
+
+- New `Telephony` client in the PHP SDK (Laravel
+  `IntegrationRuntime::telephony()`; the Laravel package requires the SDK at
+  `^1.19.0`). In production only the Telephony reads are live:
+  `connect()`, `connectSession()`, `connectResult()`, `settings()`,
+  `updateSettings()`, `capabilities()`, `pbxTenants()`, `pbxTenant()`,
+  `list()`, `get()`, `voicemailMessages()`, `stats()`, `recordingAudio()`
+  and `voicemailAudio()`. The client's `sipCredentials()`, write and
+  onboarding job methods are refused in production until those are switched
+  on (under Coming next). See [Telephony API](telephony.html#sdk).
+
 ## 2026-12-10: production release
 
 - Telephony API (PBX servers: FusionPBX and PBXware) is live for reads.
@@ -34,8 +46,7 @@ made; each reached production with the next release after it.
   capabilities.
 - Not switched on yet: the `sip-credentials` read, PBX writes and onboarding
   jobs (refused in production; capabilities report them
-  `operation_disabled`), and the SDK `Telephony` clients. They are under
-  Coming next.
+  `operation_disabled`). They are under Coming next.
 
 ## 2026-12-09: production release
 
@@ -938,6 +949,7 @@ made; each reached production with the next release after it.
   tenants and delete voicemail messages; and onboarding jobs. Each write
   takes an `Idempotency-Key`, is sent to the PBX at most once, and answers
   within about 10 seconds or with a polling URL; an unknown outcome is
-  resolved by sending the same request with the same key. `Telephony`
-  clients in the PHP SDK (and Laravel `telephony()`), TypeScript and Python.
+  resolved by sending the same request with the same key. The PHP SDK
+  methods for them shipped in 1.19.0; `Telephony` clients in the TypeScript
+  and Python SDKs (not yet published).
   See [Telephony API](telephony.html).

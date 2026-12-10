@@ -5,7 +5,7 @@
 > work in production. The `sip-credentials` read, [Writes](#writes) and the
 > onboarding jobs are not available in production yet: there they are
 > refused, and [capabilities](#capabilities) reports them `operation_disabled`.
-> The [SDK](#sdk) methods come in the next SDK releases.
+> The PHP SDK and Laravel package have the [SDK](#sdk) methods from 1.19.0.
 
 The Telephony API connects your app to a customer's own PBX server, reads it
 and changes it with the same code for every PBX. Two PBX products are supported:
@@ -538,7 +538,8 @@ own words when they are safe to show. Before you send a change again, read
 
 ## SDK
 
-The SDK methods are in the next SDK releases.
+PHP SDK and Laravel package 1.19.0 and later. The TypeScript and Python
+clients are not published yet.
 
 PHP (Laravel: `IntegrationRuntime::telephony()`):
 

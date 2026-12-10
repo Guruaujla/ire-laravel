@@ -539,6 +539,39 @@ own words when they are safe to show. Before you send a change again, read
 [Idempotency and unknown outcomes](#idempotency-and-unknown-outcomes) says:
 `true` means the same key only, never a new one.
 
+## Build with an agent
+
+The [Developer MCP server](mcp.html) lets a coding agent (Claude Code, Codex,
+Cursor and others) build and debug this integration with you. It is on
+sandbox (staging) now and comes to production with a later release. See
+[Build a PBX integration](mcp.html#build-a-pbx-integration) for the steps.
+
+- **Plan.** `list_telephony_operations` lists every operation with its path,
+  the PBX products that support it, the switches it needs and whether it is
+  live. `get_telephony_operation_example` gives a complete request; with
+  `vendor` it meets that PBX's own field rules.
+- **Check.** `validate_telephony_request` checks a method, path, query and
+  body and answers with the error code this API would give, without sending
+  anything.
+- **Connect and try.** `create_pbx_connect_link` gives a 15-minute link where
+  a person types the PBX address and API key; the agent never sees the key.
+  `run_telephony_read` runs one read on that connection (never audio or
+  `sip-credentials`), at most 30 per connection per hour, and counts against
+  the PBX's request budget.
+- **Debug.** `list_telephony_requests` and `get_telephony_request` show your
+  app's failed requests of the last 72 hours (at most the newest 1,000 per
+  customer), with the code, the refused
+  fields and the `X-Request-Id`. Successful requests and requests refused
+  before the signature and customer check are not kept. `explain_error` says
+  what a code means and, for a write, whether to send it again with the same
+  `Idempotency-Key`, a new one, or not at all.
+- **Switch writes on.** An app owner's agent can call `set_telephony_writes`.
+  The switch for PBX tenant edits (`server_admin_writes_enabled`) stays in
+  the developer portal.
+
+No tool takes or returns a PBX API key or a SIP password. Your app's own code
+sends the `/v1/telephony` requests with its service key.
+
 ## SDK
 
 PHP SDK and Laravel package 1.19.0 and later. The TypeScript and Python

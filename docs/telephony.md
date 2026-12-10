@@ -518,6 +518,9 @@ A write's `error.code` once it ran (`status` `failed`):
 | Code | What happened |
 |---|---|
 | `telephony.outcome_unknown` | The answer was lost. Send the same request with the same key |
+| `telephony.write_not_started` | Nothing reached the PBX (a check before the write kept failing). Send the same request with the same key: it is sent once |
+| `telephony.outcome_unverifiable` | An update may have applied but cannot be read back (it sets a password or PIN, or the read kept failing). Send it again with a new key |
+| `telephony.write_unrecorded` | The write may have reached the PBX but the runtime could not record it (`may_have_been_sent` is true). Check the PBX before sending anything again; the key is closed |
 | `telephony.partially_applied` | The object exists (`error.id`) but `error.fields` were not stored; update `error.id` to finish it |
 | `telephony.conflict` | The PBX already has an object like this (for example the number is taken) |
 | `telephony.not_found` | The object to change or delete is not on the PBX |

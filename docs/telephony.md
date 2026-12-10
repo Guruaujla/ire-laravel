@@ -1,9 +1,11 @@
 # Telephony API
 
-> **Not available yet.** The Telephony API is being built. No PBX server can
-> be connected in production yet, so every call below answers
-> `404 connection.not_found` there. This page describes the API as it will
-> ship, so you can plan your integration.
+> **Reads are live in production (since 2026-12-10).** Connecting a PBX
+> server, its settings and capabilities, the reads and the audio downloads
+> work in production. The `sip-credentials` read, [Writes](#writes) and the
+> onboarding jobs are not available in production yet: there they are
+> refused, and [capabilities](#capabilities) reports them `operation_disabled`.
+> The [SDK](#sdk) methods come in the next SDK releases.
 
 The Telephony API connects your app to a customer's own PBX server, reads it
 and changes it with the same code for every PBX. Two PBX products are supported:
@@ -269,7 +271,8 @@ Time windows are RFC 3339 with seconds and an offset
   window is refused with `422 telephony.validation_failed`: send a shorter
   one (for `stats`, add up several shorter windows).
 
-`sip-credentials` answers carry the extension's SIP password. They are sent
+`sip-credentials` is not available in production yet. Its answers carry the
+extension's SIP password. They are sent
 with `Cache-Control: no-store` and never logged or stored by the runtime. Do
 not log them either.
 Send `sip-credentials` the PBX tenant `id` and the extension `id`. On

@@ -15,6 +15,28 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-10: production release
+
+- Telephony API (PBX servers: FusionPBX and PBXware) is live for reads.
+  Connect a customer's PBX server with its host and API key, from your
+  backend (`POST /v1/connections/credentials`) or through the hosted form
+  (`POST /v1/connections/credentials/connect-session`), with an optional
+  declared version, lowest accepted versions (`min_versions`) and required
+  capabilities (`required_capabilities`). Each connect, and each hosted form
+  link, makes a new connection, so a tenant can hold several PBX servers;
+  send `connection_id` to replace one connection's API key. Read and change a connection's
+  settings, and read its capabilities. Read PBX tenants, extensions, phone
+  numbers, ring groups, IVR menus, queues, queue agents, conferences,
+  voicemail boxes and messages, call records, recordings and call counts,
+  paged with a cursor, and download recording and voicemail audio with
+  `Range`. See [Telephony API](telephony.html).
+- Developer portal: PBX connections show their settings, write switch and
+  capabilities.
+- Not switched on yet: the `sip-credentials` read, PBX writes and onboarding
+  jobs (refused in production; capabilities report them
+  `operation_disabled`), and the SDK `Telephony` clients. They are under
+  Coming next.
+
 ## 2026-12-09: production release
 
 - Accounting (QuickBooks): `accounting.refund.create` and
@@ -909,18 +931,13 @@ made; each reached production with the next release after it.
   connections for one carrier (for example one per warehouse or shipper
   account). Each new connect, and each hosted form link, makes a new
   connection; send `connection_id` to replace one connection's credentials.
-- Telephony API (PBX servers: FusionPBX and PBXware): connect a customer's
-  PBX server with its host and API key (from your backend or through the
-  hosted form), with an optional declared version, lowest accepted versions
-  and required capabilities; a per-connection write switch; capabilities;
-  reads of PBX tenants, extensions, SIP sign-in details, phone numbers, ring
-  groups, IVR menus, queues, conferences, voicemail, call records, recordings
-  and call counts, paged with a cursor; audio downloads with `Range`; and
-  writes: create, change and delete extensions, phone numbers, ring groups,
-  IVR menus, queues, queue agents, conferences and voicemail boxes, create
-  PBX tenants and delete voicemail messages. Each write takes an
-  `Idempotency-Key`, is sent to the PBX at most once, and answers within
-  about 10 seconds or with a polling URL; an unknown outcome is resolved by
-  sending the same request with the same key. `Telephony` clients in the PHP
-  SDK (and Laravel `telephony()`), TypeScript and Python. See
-  [Telephony API](telephony.html).
+- Telephony API (PBX servers: FusionPBX and PBXware), the parts not in
+  production yet: the `sip-credentials` read (SIP sign-in details); writes:
+  create, change and delete extensions, phone numbers, ring groups, IVR
+  menus, queues, queue agents, conferences and voicemail boxes, create PBX
+  tenants and delete voicemail messages; and onboarding jobs. Each write
+  takes an `Idempotency-Key`, is sent to the PBX at most once, and answers
+  within about 10 seconds or with a polling URL; an unknown outcome is
+  resolved by sending the same request with the same key. `Telephony`
+  clients in the PHP SDK (and Laravel `telephony()`), TypeScript and Python.
+  See [Telephony API](telephony.html).

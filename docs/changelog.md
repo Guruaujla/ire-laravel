@@ -15,6 +15,27 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-12: production release
+
+- Accounting (QuickBooks): a per-rate tax invoice no longer fails with
+  `quickbooks.invoice_tax_override_unconfirmed` when QuickBooks returns the
+  same tax rate row twice, byte for byte. A repeated row that differs in any
+  field is still refused.
+- Developer MCP server: the PBX (telephony) tools are on the production
+  server. `list_telephony_operations`, `get_telephony_operation_example`,
+  `validate_telephony_request`, and `explain_error` for the telephony error
+  codes, job failure codes and these tools' own refusals;
+  `create_pbx_connect_link` (a person types the PBX key into a link, never
+  the agent), `get_telephony_capabilities`, `get_telephony_settings`,
+  `set_telephony_writes` (owners), and `run_telephony_read` (one read, 30 per
+  connection per hour; owners only in production); `list_telephony_requests`
+  and `get_telephony_request` for your app's failed `/v1/telephony` requests
+  of the last 72 hours (at most the newest 1,000 per customer). The developer
+  portal's PBX connection panel shows the same failed requests. See
+  [Build a PBX integration](mcp.html#build-a-pbx-integration).
+- PBX writes and onboarding jobs reached production switched off. Nothing
+  changes for you yet: they stay under Coming next until they are switched on.
+
 ## 2026-12-10: PHP SDK and Laravel package 1.19.0
 
 - New `Telephony` client in the PHP SDK (Laravel
@@ -953,15 +974,3 @@ made; each reached production with the next release after it.
   methods for them shipped in 1.19.0; `Telephony` clients in the TypeScript
   and Python SDKs (not yet published).
   See [Telephony API](telephony.html).
-- Developer MCP server: PBX (telephony) tools, on sandbox now.
-  `list_telephony_operations`, `get_telephony_operation_example`,
-  `validate_telephony_request`, and `explain_error` for the telephony
-  error codes, job failure codes and these tools' own refusals; `create_pbx_connect_link` (a person types the
-  PBX key into a link, never the agent), `get_telephony_capabilities`,
-  `get_telephony_settings`, `set_telephony_writes` (owners), and
-  `run_telephony_read` (one read, 30 per connection per hour; owners only in
-  production); `list_telephony_requests` and `get_telephony_request` for
-  your app's failed `/v1/telephony` requests of the last 72 hours (at most
-  the newest 1,000 per customer). The
-  developer portal's PBX connection panel shows the same failed requests.
-  See [Build a PBX integration](mcp.html#build-a-pbx-integration).

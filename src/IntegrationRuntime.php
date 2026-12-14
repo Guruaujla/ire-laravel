@@ -85,7 +85,7 @@ final class IntegrationRuntime
         return new Meetings($this->client);
     }
 
-    /** The Telephony API (`/v1/telephony/*`): connect and read PBX servers. Not available in production yet. */
+    /** The Telephony API (`/v1/telephony/*`): connect, read and change PBX servers (onboarding jobs not in production yet). */
     public function telephony(): Telephony
     {
         return new Telephony($this->client);

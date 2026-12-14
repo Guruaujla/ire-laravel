@@ -1,11 +1,12 @@
 # Telephony API
 
-> **Reads are live in production (since 2026-12-10).** Connecting a PBX
-> server, its settings and capabilities, the reads and the audio downloads
-> work in production. The `sip-credentials` read, [Writes](#writes) and the
-> onboarding jobs are not available in production yet: there they are
-> refused, and [capabilities](#capabilities) reports them `operation_disabled`.
-> The PHP SDK and Laravel package have the [SDK](#sdk) methods from 1.19.0.
+> **Reads and writes are live in production.** Connecting a PBX server, its
+> settings and capabilities, the reads and the audio downloads (since
+> 2026-12-10), the `sip-credentials` read and the single [Writes](#writes)
+> (since 2026-12-14) work in production. The onboarding jobs
+> (`/workflows/...`) are not available in production yet: there they are
+> refused with `403 telephony.not_available`. The PHP SDK and Laravel package
+> have the [SDK](#sdk) methods from 1.19.0.
 
 The Telephony API connects your app to a customer's own PBX server, reads it
 and changes it with the same code for every PBX. Two PBX products are supported:
@@ -217,8 +218,10 @@ says what this server and API key can do:
   `vendor_limitation` (this PBX product cannot do it), `instance_permission`
   (the API key lacks the permissions in `missing`), `operation_disabled`
   (switched off by the runtime), `writes_disabled` (the connection's write
-  switch is off) or `server_admin_writes_disabled` (a PBX tenant update or
-  delete while the server owner's switch is off). Treat an unknown reason as not supported.
+  switch is off), `server_admin_writes_disabled` (a PBX tenant update or
+  delete while the server owner's switch is off) or `not_available` (an
+  onboarding job, where onboarding jobs are not switched on yet: production).
+  Treat an unknown reason as not supported.
 - `unsupported_fields`, `required_fields` and `field_rules` describe fields
   this PBX handles differently.
 - The answer reads the stored probe of the current key. `refresh=true` (or
@@ -271,7 +274,7 @@ Time windows are RFC 3339 with seconds and an offset
   window is refused with `422 telephony.validation_failed`: send a shorter
   one (for `stats`, add up several shorter windows).
 
-`sip-credentials` is not available in production yet. Its answers carry the
+`sip-credentials` answers carry the
 extension's SIP password. They are sent
 with `Cache-Control: no-store` and never logged or stored by the runtime. Do
 not log them either.
@@ -480,7 +483,7 @@ Settings, capabilities and reads:
 | 400 | `telephony.invalid_cursor` | Send the cursor with the same filters, or start again without it |
 | 403 | `authz.tenant_mismatch` | The `tenant_id` is not one of your app's tenants |
 | 403 | `telephony.forbidden` | The PBX refused this read for this API key (PBXware "Tenant not allowed" too; was `502 telephony.provider_error`) |
-| 404 | `connection.not_found` | No such PBX connection for this tenant (in production: no PBX can be connected yet) |
+| 404 | `connection.not_found` | No such PBX connection for this tenant |
 | 404 | `telephony.not_found` | No such PBX tenant or resource on the server |
 | 409 | `telephony.connection_not_active` | The connection is not connected, or its key changed during the read: reconnect it, or retry |
 | 409 | `telephony.version_probed` | The server reports its own version; it cannot be set |
@@ -499,6 +502,7 @@ Writes (refused before anything is sent):
 | Status | Code | What to do |
 |---|---|---|
 | 400 | `request.validation_failed` | Send an `Idempotency-Key` of 8 to 128 printable characters, and fix the body |
+| 403 | `telephony.not_available` | Onboarding jobs are not switched on in this environment yet (production); use the single writes |
 | 403 | `telephony.writes_disabled` | Turn on the connection's write switch |
 | 403 | `telephony.operation_disabled` | This write is switched off by the runtime |
 | 409 | `telephony.idempotency_conflict` | The key was used for another request; use a new key |
@@ -542,8 +546,8 @@ own words when they are safe to show. Before you send a change again, read
 ## Build with an agent
 
 The [Developer MCP server](mcp.html) lets a coding agent (Claude Code, Codex,
-Cursor and others) build and debug this integration with you. It is on
-sandbox (staging) now and comes to production with a later release. See
+Cursor and others) build and debug this integration with you, on sandbox
+(staging) and production. See
 [Build a PBX integration](mcp.html#build-a-pbx-integration) for the steps.
 
 - **Plan.** `list_telephony_operations` lists every operation with its path,

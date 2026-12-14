@@ -15,6 +15,27 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-14: production release
+
+- Telephony API (PBX servers: FusionPBX and PBXware): single writes are live.
+  Create, change and delete extensions, phone numbers (DIDs), ring groups,
+  IVR menus and queues; on FusionPBX also conferences, queue agents and
+  voicemail boxes, and delete voicemail messages. Create and change PBX
+  tenants (PBXware can also delete one). Changing and deleting a PBX tenant
+  also needs the server owner's "PBX tenant edits"
+  switch (`403 telephony.server_admin_writes_disabled` otherwise). Each write
+  needs the connection's write switch on, takes an `Idempotency-Key`, is sent
+  to the PBX at most once, and answers within about 10 seconds or with a
+  polling URL (`GET /v1/telephony/operations/{job_id}`); resolve an unknown
+  outcome by sending the same request with the same key.
+- Telephony API: the `sip-credentials` read (SIP sign-in details) is live.
+- The PHP SDK and Laravel package 1.19.0 write methods and `sipCredentials()`
+  now work in production.
+- Onboarding jobs (`/workflows/...`) stay off in production: they answer
+  `403 telephony.not_available`, and capabilities report them as
+  `not_available`. They are under Coming next.
+  See [Telephony API](telephony.html).
+
 ## 2026-12-12: production release
 
 - Accounting (QuickBooks): a per-rate tax invoice no longer fails with
@@ -963,14 +984,9 @@ made; each reached production with the next release after it.
   connections for one carrier (for example one per warehouse or shipper
   account). Each new connect, and each hosted form link, makes a new
   connection; send `connection_id` to replace one connection's credentials.
-- Telephony API (PBX servers: FusionPBX and PBXware), the parts not in
-  production yet: the `sip-credentials` read (SIP sign-in details); writes:
-  create, change and delete extensions, phone numbers, ring groups, IVR
-  menus, queues, queue agents, conferences and voicemail boxes, create PBX
-  tenants and delete voicemail messages; and onboarding jobs. Each write
-  takes an `Idempotency-Key`, is sent to the PBX at most once, and answers
-  within about 10 seconds or with a polling URL; an unknown outcome is
-  resolved by sending the same request with the same key. The PHP SDK
-  methods for them shipped in 1.19.0; `Telephony` clients in the TypeScript
-  and Python SDKs (not yet published).
+- Telephony API (PBX servers: FusionPBX and PBXware): onboarding jobs
+  (`POST .../workflows/provision-tenant`, `.../workflows/extension-with-did`,
+  `.../workflows/ring-group-setup`), each run as one job of PBX writes sent
+  at most once, in order. The PHP SDK methods for them shipped in 1.19.0;
+  `Telephony` clients in the TypeScript and Python SDKs (not yet published).
   See [Telephony API](telephony.html).

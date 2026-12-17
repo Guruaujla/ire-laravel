@@ -959,6 +959,10 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- `GET /v1/providers`: each provider has a `logo_url`, an SVG logo served by
+  the runtime without signing so your product's browser can load it directly,
+  or `null` when the runtime has no logo for that provider. The developer
+  portal's Providers card shows the same logos.
 - SDKs: the TypeScript and Python SDKs (merged, not yet published) gained the
   same `waiting` outbox state, `outboxNextAttemptAt()` (Python
   `outbox_next_attempt_at()`), `retryable()` / `resendWhen()` (Python

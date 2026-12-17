@@ -771,8 +771,10 @@ action from it; never branch on `provider_key`.
   turn the record type off, or a per-connection case is not granted),
   `misconfigured` (ask support; retrying does not help), `reconnect_required`
   (the connection was consented before the operation needed a scope it now
-  needs; `detail` names it; reconnect, then read again), `unavailable` (could
-  not be read; read again later). Treat an unknown reason as not available.
+  needs; `detail` names it; reconnect, then read again), `read_only` (the
+  connection was connected with `access: "read"`; reconnect it with
+  `access: "full"` to write), `unavailable` (could not be read; read again
+  later). Treat an unknown reason as not available.
 - `performed_as`: the operation the provider actually performs, when it
   differs. Xero has no payment void, so `accounting.payment.void` deletes the
   payment and the result `status` is `deleted`. No other operation is emulated.
@@ -1089,6 +1091,12 @@ included).
   [Retainers and wallets](#retainers-and-wallets)). Send no `scopes`
   (recommended), or exactly that set; any other set is refused `400
   connect.scopes_not_permitted` and no session is created.
+- A read-only connect (`access: "read"`, see
+  [Read-only connections](index.html#read-only-connections)) asks Xero for the
+  read set instead: `openid profile email offline_access
+  accounting.contacts.read accounting.invoices.read accounting.payments.read
+  accounting.settings.read`. Send no `scopes`, or exactly that set. A
+  reconnect without `access` keeps the connection's mode and its scope set.
 - `503 connect.provider_not_configured` means the runtime is not configured
   for Xero in this environment. Do not retry automatically; contact the
   runtime operator.
@@ -1101,6 +1109,14 @@ included).
   organisation's Xero connection is already in use by another live connection
   of this integration (both `reason=organisation_already_connected`), or when
   the organisation's base currency is not CAD (`reason=unsupported_currency`).
+  A read-only connect accepts any base currency: the CAD check protects
+  writes, and a read-only connection refuses every write. Reconnecting such an
+  organisation with `access: "full"` runs the CAD check again; a non-CAD
+  organisation is refused and the read-only connection stays as it was.
+  A reconnect of a full-access connection with `access: "read"` is refused
+  (`reason=access_change_blocked`) while that connection still has writes in
+  progress or waiting; the connection keeps its full access. Retry once they
+  finish.
   The browser comes back to your `return_url` with `status=failed`, that
   `reason`, and your `state` when you sent one, so you can match the return to
   the connect that started it.

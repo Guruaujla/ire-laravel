@@ -971,6 +971,15 @@ made; each reached production with the next release after it.
 - QuickBooks disconnect: when another connection in the runtime still uses the
   same QuickBooks company, disconnecting one connection no longer revokes the
   shared QuickBooks authorization, so the other connection keeps working.
+- Read-only Xero connections ask Xero only for read scopes
+  (`accounting.contacts.read`, `accounting.invoices.read`,
+  `accounting.payments.read`, `accounting.settings.read`), and accept a Xero
+  organisation in any base currency. Full-access Xero connections still need
+  CAD. A Xero reconnect to read-only while writes are still in flight fails
+  with `reason=access_change_blocked` and keeps the full grant.
+- `GET /v1/accounting/connections/{id}/capabilities`: on a read-only
+  connection every operation that would otherwise be available reports the
+  new reason `read_only`.
 - SDKs: the TypeScript and Python SDKs (merged, not yet published) gained the
   same `waiting` outbox state, `outboxNextAttemptAt()` (Python
   `outbox_next_attempt_at()`), `retryable()` / `resendWhen()` (Python

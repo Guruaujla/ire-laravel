@@ -963,6 +963,14 @@ made; each reached production with the next release after it.
   the runtime without signing so your product's browser can load it directly,
   or `null` when the runtime has no logo for that provider. The developer
   portal's Providers card shows the same logos.
+- Read-only connections: send `access: "read"` when you start a QuickBooks or
+  Xero connect session and the runtime refuses every write on that connection
+  with `connection.read_only`. Connection reads carry the new `access` field.
+  A reconnect without `access` keeps the mode. The PHP, Laravel, TypeScript and
+  Python SDKs take an `access` option on `Connections::start()`.
+- QuickBooks disconnect: when another connection in the runtime still uses the
+  same QuickBooks company, disconnecting one connection no longer revokes the
+  shared QuickBooks authorization, so the other connection keeps working.
 - SDKs: the TypeScript and Python SDKs (merged, not yet published) gained the
   same `waiting` outbox state, `outboxNextAttemptAt()` (Python
   `outbox_next_attempt_at()`), `retryable()` / `resendWhen()` (Python

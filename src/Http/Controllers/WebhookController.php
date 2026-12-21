@@ -9,6 +9,7 @@ use Ezee\IntegrationRuntime\Exception\WebhookVerificationException;
 use Ezee\IntegrationRuntime\Jobs;
 use Ezee\IntegrationRuntime\Laravel\Events\AccountingDocumentStatusChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\AccountingMappingReady;
+use Ezee\IntegrationRuntime\Laravel\Events\ConnectionHealthChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionReconnectRequired;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionStatusChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\MeetingArtifactsReady;
@@ -93,6 +94,9 @@ final class WebhookController
             }
             if ($event->eventType === 'accounting.mapping.ready') {
                 $events->dispatch(AccountingMappingReady::fromWebhook($event));
+            }
+            if ($event->eventType === 'connection.health_changed') {
+                $events->dispatch(ConnectionHealthChanged::fromWebhook($event));
             }
             if ($event->eventType === 'webhook.test') {
                 $data = $event->payload['data'] ?? null;

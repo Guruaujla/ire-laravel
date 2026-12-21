@@ -40,7 +40,8 @@ Owners add webhooks on the app page in the Console (**Webhooks**):
   the three opt-in [connection events](#connection) (`connection.connected`,
   `connection.reconnect_required`, `connection.disconnected`) and the opt-in
   [`meeting.artifacts_ready`](#meetingartifacts_ready) and the opt-in
-  [`accounting.mapping.ready`](#accountingmappingready) are offered but not
+  [`accounting.mapping.ready`](#accountingmappingready) and the opt-in
+  [`connection.health_changed`](#connectionhealth_changed) are offered but not
   ticked. The reserved `sync_job.failed` is not offered.
 
 A webhook with **no filter** (every event type except the explicit-only ones,
@@ -49,7 +50,7 @@ registered without an event list through the Console's API, carried over by an
 import from the Sandbox, or set up by the runtime team. The Console shows its events as "All events except
 accounting.document.status_changed, connection.connected,
 connection.reconnect_required, connection.disconnected, meeting.artifacts_ready,
-accounting.mapping.ready".
+accounting.mapping.ready, connection.health_changed".
 
 An app can have up to 5 webhooks that are active or paused. The page shows the signing **secret** once, in
 the `.env` block (`INTEGRATION_RUNTIME_WEBHOOK_SECRET`). It is 32 random bytes
@@ -156,10 +157,12 @@ receiver then answers `200` and fires `WebhookReceived`. From Laravel package
 | `connection.disconnected` | A connection that had been connected was disconnected. | **No: explicit-only** |
 | `meeting.artifacts_ready` | A meeting's recording or transcript links are ready (stage `available`), or its answer stopped changing (stage `final`). | **No: explicit-only** |
 | `accounting.mapping.ready` | Mappings that earlier writes were refused for (`accounting.mapping_missing`) were written: resend those writes once. | **No: explicit-only** |
+| `connection.health_changed` | Calls to a connection's provider keep failing and the runtime paused them (`failing`), or a real call succeeded again (`recovered`). Any provider, PBX included. | **No: explicit-only** |
 | `webhook.test` | An owner sent a [test event](#send-a-test-event) to this one webhook. **Not subscribable**: not offered in the Console and refused at registration. | **No: never subscribed** |
 
 **Explicit-only.** `accounting.document.status_changed`, the three
-`connection.*` events, `meeting.artifacts_ready` and `accounting.mapping.ready`
+`connection.*` status events, `connection.health_changed`,
+`meeting.artifacts_ready` and `accounting.mapping.ready`
 are sent only to webhooks whose event list names them. A
 webhook with no filter never receives them, so adding them did not change what
 existing receivers get. The Console ticks `accounting.document.status_changed`
@@ -371,6 +374,71 @@ from 1.3.3 accept the deliveries (answer `200`) but fire only
   that preceded it. Read `GET /v1/connections/{id}` and act on its `status`, not
   on the event.
 
+
+### `connection.health_changed`
+
+Sent once when calls to a connection's provider keep failing and the runtime
+pauses them for that connection (`health: "failing"`), and once when a real
+provider call succeeds again (`health: "recovered"`). It works the same for
+every provider: accounting, calendar, meetings, email and PBX (FusionPBX,
+PBXware). Schema `ConnectionHealthWebhookPayload`:
+
+```json
+{
+  "schema_version": 1,
+  "delivery_id": "0190d3e1-5a22-7b10-9c40-2f3e4a5b6c7d",
+  "event_id": "connection_health:0190d3e1-5a20-7a00-8b11-1c2d3e4f5a6b",
+  "event_type": "connection.health_changed",
+  "occurred_at": "2026-12-21T12:00:00.005Z",
+  "app_id": "app_example",
+  "tenant_id": "tnt_example_1",
+  "data": {
+    "connection": {
+      "id": "conn_example_1",
+      "provider_key": "fusionpbx",
+      "health": "failing",
+      "last_error_code": "telephony.provider_unavailable"
+    }
+  }
+}
+```
+
+`data.connection` (schema `ConnectionHealthWebhookSnapshot`):
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | The connection id. |
+| `provider_key` | string | For example `quickbooks`, `xero`, `fusionpbx` or `pbxware`. |
+| `health` | string | `failing` or `recovered`. More values may be added. |
+| `last_error_code` | string or null | On `failing`, the error code of the call that tipped it. `null` on `recovered`. |
+
+- **When it is failing.** After 5 failed calls in a row, or more than half of
+  the last 20 calls failing (once at least 5 are recorded), the runtime pauses calls on that connection. Calls
+  made while it is paused are refused without reaching the provider. After
+  about a minute it lets one test call through: success ends the pause, failure
+  starts another one.
+- **One event per change.** `failing` is sent once when the pause starts, and
+  `recovered` once when a real call succeeds again. A failed test call while
+  it is failing sends nothing, and so does each failed call.
+- **Driven by calls.** The runtime learns about a provider's health only from
+  the calls it makes. A connection nobody calls sends nothing, even when its
+  provider (for example a PBX server) is down.
+- **Recovery is proven by a call.** If the runtime team ends a pause by hand,
+  no `recovered` is sent until a real call succeeds.
+- **Connection status wins.** It is not sent for a connection that is not
+  connected, and neither `failing` nor `recovered` is sent once the connection
+  was disconnected, deleted or reconnected after the change it reports: you
+  had the `connection.*` event for that, and a reconnected connection starts
+  healthy. This is checked again before each send; a skipped delivery shows
+  `connection_health_stale`.
+- **Order.** As with every event, a later one can arrive first. Keep, per
+  connection, the event with the newest `occurred_at` (the time of the change),
+  comparing health events with `connection.*` events too, and ignore an older
+  one.
+- **Latency.** Sent by the same every-minute job as the `connection.*` events:
+  usually within about a minute of the change. Delivery is best effort; a
+  failing call on your side also tells you.
+- Not kept for a webhook that is added or resumed later.
 
 ### `meeting.artifacts_ready`
 
@@ -820,4 +888,5 @@ The **Webhooks** page shows these on a delivery that did not succeed:
 | `endpoint_inactive`, `endpoint_not_found` | The webhook was paused, revoked or removed before sending. | No (skipped) |
 | `quickbooks_status_binding_stale`, `accounting_status_binding_stale` | The connection was re-authorized or the document link changed before sending, so the old status was not sent. | No (skipped) |
 | `accounting_mapping_ready_stale` | The connection moved to another provider company before sending, so the old company's mapping-ready event was not sent. | No (skipped) |
+| `connection_health_stale` | The connection was disconnected, deleted, reconnected or changed status after the health change, so the health event was not sent. | No (skipped) |
 | `secret_decrypt_failed` | The runtime could not use the webhook's secret. Contact support. | No |

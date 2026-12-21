@@ -447,6 +447,16 @@ A write is sent to the PBX at most once.
   `capabilities` states these rules in `field_rules`.
 - A DID's `trunk_id` is required on PBXware and not taken by FusionPBX.
 
+## Health notifications
+
+Subscribe a webhook to
+[`connection.health_changed`](webhooks.md#connectionhealth_changed) to hear
+when calls to a PBX server keep failing (`health: "failing"`) and when a call
+succeeds again (`health: "recovered"`), once per change, not once per call.
+On a server shared by many PBX tenants, every PBX tenant on that connection
+shares the one notification. It is driven by real calls: a PBX nobody calls
+sends nothing, even when it is down.
+
 ## Errors
 
 Switch on `code`, never on the title. Every answer carries a `request_id`;

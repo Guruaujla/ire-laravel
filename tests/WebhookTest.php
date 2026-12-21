@@ -6,6 +6,7 @@ namespace Ezee\IntegrationRuntime\Laravel\Tests;
 
 use Ezee\IntegrationRuntime\Laravel\Events\AccountingDocumentStatusChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\AccountingMappingReady;
+use Ezee\IntegrationRuntime\Laravel\Events\ConnectionHealthChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionReconnectRequired;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionStatusChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\MeetingArtifactsReady;
@@ -251,6 +252,39 @@ final class WebhookTest extends TestCase
             && $e->providerAccountId === '9341458526548316'
             && $e->mappings === [['kind' => 'customer', 'erp_code' => 'C-123', 'waiting_writes' => 4]]
             && $e->more === false);
+        Event::assertNotDispatched(SyncJobCompleted::class);
+    }
+
+    public function test_a_health_delivery_fires_connection_health_changed_once(): void
+    {
+        $this->fakeRuntime();
+        Event::fake();
+        $body = json_encode([
+            'schema_version' => 1,
+            'delivery_id' => 'dlv_health',
+            'event_id' => 'connection_health:0190d3e1-5a20-7a00-8b11-1c2d3e4f5a6b',
+            'event_type' => 'connection.health_changed',
+            'occurred_at' => '2026-12-21T12:00:00.005Z',
+            'app_id' => 'app_erp',
+            'tenant_id' => 'tnt_1',
+            'data' => ['connection' => [
+                'id' => 'conn_1',
+                'provider_key' => 'fusionpbx',
+                'health' => 'failing',
+                'last_error_code' => 'telephony.provider_unavailable',
+            ]],
+        ], JSON_THROW_ON_ERROR);
+        $this->deliver($body)->assertOk();
+        $this->deliver($body)->assertOk(); // redelivery, same delivery_id
+        Event::assertDispatchedTimes(ConnectionHealthChanged::class, 1);
+        Event::assertDispatched(ConnectionHealthChanged::class, fn(ConnectionHealthChanged $e) => $e->tenantId === 'tnt_1'
+            && $e->connectionId === 'conn_1'
+            && $e->providerKey === 'fusionpbx'
+            && $e->health === 'failing'
+            && $e->isFailing()
+            && $e->lastErrorCode === 'telephony.provider_unavailable'
+            && $e->occurredAt === '2026-12-21T12:00:00.005Z');
+        Event::assertNotDispatched(ConnectionStatusChanged::class);
         Event::assertNotDispatched(SyncJobCompleted::class);
     }
 

@@ -2,6 +2,13 @@
 
 Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
+## Unreleased
+
+- New `ConnectionHealthChanged` event for `connection.health_changed`
+  (opt-in): `health` (`failing` or `recovered`), `providerKey`,
+  `lastErrorCode`, `occurredAt`; `isFailing()` and `isRecovered()`. Not live
+  yet: see the API changelog.
+
 ## 1.19.0 (2026-12-10)
 
 - `IntegrationRuntime::telephony()` returns the PHP SDK's new `Telephony`

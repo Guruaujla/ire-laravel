@@ -977,6 +977,9 @@ made; each reached production with the next release after it.
   organisation in any base currency. Full-access Xero connections still need
   CAD. A Xero reconnect to read-only while writes are still in flight fails
   with `reason=access_change_blocked` and keeps the full grant.
+- QuickBooks and Xero reconnects no longer fail with `reason=connection_changed`
+  when the runtime renews the connection's tokens while the customer is on the
+  consent screen; the new consent replaces the renewed tokens.
 - `GET /v1/accounting/connections/{id}/capabilities`: on a read-only
   connection every operation that would otherwise be available reports the
   new reason `read_only`.

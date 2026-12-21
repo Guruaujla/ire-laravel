@@ -239,6 +239,7 @@ is a PBX tenant `id` from the PBX tenant list.
 |---|---|
 | `/pbx-tenants` | PBX tenants (customer domains) on this server |
 | `/pbx-tenants/{pbx_tenant}` | One PBX tenant |
+| `/packages` | The server's service packages (PBXware): the values of a PBX tenant's `package` |
 | `…/{pbx_tenant}/extensions` and `/extensions/{extension}` | Extensions |
 | `…/{pbx_tenant}/extensions/{extension}/sip-credentials` | An extension's SIP sign-in details |
 | `…/{pbx_tenant}/extensions/{extension}/voicemail/messages` | An extension's voicemail messages |
@@ -249,6 +250,8 @@ is a PBX tenant `id` from the PBX tenant list.
 | `…/{pbx_tenant}/queues` and `/queues/{queue}` | Call queues |
 | `…/{pbx_tenant}/queue-agents` and `/queue-agents/{agent}` | Queue agents |
 | `…/{pbx_tenant}/conferences` and `/conferences/{conference}` | Conference rooms |
+| `…/{pbx_tenant}/trunks` | Trunks the PBX tenant can use; on PBXware, the ids a DID takes as `trunk_id` |
+| `…/{pbx_tenant}/greetings` | Sound files of the PBX tenant usable as an IVR or ring group `greeting` (FusionPBX) |
 | `…/{pbx_tenant}/cdrs` | Call records in a time window |
 | `…/{pbx_tenant}/recordings` | Call recordings in a time window |
 | `…/{pbx_tenant}/stats` | Call counts in a time window |
@@ -282,6 +285,33 @@ Send `sip-credentials` the PBX tenant `id` and the extension `id`. On
 PBXware it takes ids only: an extension number or a PBX tenant code or name
 is not looked up (no matching id answers `404 telephony.not_found`),
 because an old PBXware id can equal another extension's number.
+
+### Lists for writes
+
+> **Not in production yet.** `packages`, `trunks` and `greetings` work on
+> staging now; production follows with the next release.
+
+- `packages` (PBXware): each package's `name` is what a PBX tenant create or
+  update takes as `package`. FusionPBX has no packages: `capabilities`
+  reports `vendor_limitation`.
+- `trunks`: on PBXware, the trunks assigned to the PBX tenant (primary,
+  secondary, tertiary, emergency and its trunk list); send a trunk's `id` as
+  a DID's `trunk_id`. Trunks are matched by name, so two server trunks with
+  one assigned name answer `409 telephony.conflict` (rename one). On FusionPBX, the gateways of the PBX tenant plus the
+  server-wide ones (gateways with no domain, which appear in every PBX
+  tenant's list), with `status` the registration state (`REGED`). A
+  FusionPBX DID takes no `trunk_id`, so this list is for display.
+- `greetings` (FusionPBX): the sound files uploaded to the PBX tenant; send
+  a greeting's `file_name` as `greeting`. It does not list the PBX's built-in
+  sounds. PBXware has no list of sounds: `capabilities` reports
+  `vendor_limitation`, and a PBXware greeting is named `greeting-<name>` as
+  it appears in the PBXware screen.
+- On PBXware, `packages` and `trunks` read the server's master tenant: the
+  connection's API key must be allowed on it, otherwise they answer
+  `403 telephony.forbidden`, and `capabilities` reports them
+  `instance_permission` with `missing: ["master_tenant"]`.
+- SDKs: `packages()` and the `trunks` and `greetings` lists come with the
+  next SDK release.
 
 ### Paging
 
@@ -446,6 +476,13 @@ A write is sent to the PBX at most once.
   `422 telephony.validation_failed` with the field in `fields`.
   `capabilities` states these rules in `field_rules`.
 - A DID's `trunk_id` is required on PBXware and not taken by FusionPBX.
+- A ring group's `greeting` plays before the members ring (not in production
+  yet). On PBXware it is `greeting-<name>` and the file must already exist on
+  the PBX (otherwise `422 telephony.validation_failed` with
+  `fields=greeting`); on FusionPBX it is a `file_name` from `greetings` or a
+  sound path such as `ivr/ivr-welcome.wav`. Neither PBX can clear a greeting
+  through the API. On PBXware a ring group list leaves `greeting` `null`;
+  read one ring group to see it.
 
 ## Health notifications
 
@@ -608,6 +645,9 @@ $result = $telephony->connectResult($tenantId, $storedSessionId);
 
 $capabilities = $telephony->capabilities($tenantId, $connectionId);
 $pbxTenants = $telephony->pbxTenants($tenantId, $connectionId, limit: 100);
+$packages = $telephony->packages($tenantId, $connectionId);           // PBXware
+$trunks = $telephony->list($tenantId, $connectionId, $pbxTenantId, 'trunks');
+$greetings = $telephony->list($tenantId, $connectionId, $pbxTenantId, 'greetings'); // FusionPBX
 $cursor = null;
 do {
     $page = $telephony->list($tenantId, $connectionId, $pbxTenantId, 'extensions',

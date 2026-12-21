@@ -4,6 +4,8 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+- `docs/telephony.md`: packages, trunks and greetings lists and the ring
+  group `greeting` (not in production until the runtime's next release).
 - New `ConnectionHealthChanged` event for `connection.health_changed`
   (opt-in): `health` (`failing` or `recovered`), `providerKey`,
   `lastErrorCode`, `occurredAt`; `isFailing()` and `isRecovered()`. Not live

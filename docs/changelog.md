@@ -15,6 +15,38 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-21: production release
+
+- `GET /v1/providers`: each provider has a `logo_url`, an SVG logo served by
+  the runtime without signing so your product's browser can load it directly,
+  or `null` when the runtime has no logo for that provider. The developer
+  portal's Providers card shows the same logos.
+- Read-only connections: send `access: "read"` when you start a QuickBooks or
+  Xero connect session and the runtime refuses every write on that connection
+  with `connection.read_only`. Connection reads carry the new `access` field.
+  A reconnect without `access` keeps the mode.
+- `GET /v1/accounting/connections/{id}/capabilities`: on a read-only
+  connection every operation that would otherwise be available reports the
+  new reason `read_only`.
+- Read-only Xero connections ask Xero only for read scopes
+  (`accounting.contacts.read`, `accounting.invoices.read`,
+  `accounting.payments.read`, `accounting.settings.read`), and accept a Xero
+  organisation in any base currency. Full-access Xero connections still need
+  CAD. A Xero reconnect to read-only while writes are still in flight fails
+  with `reason=access_change_blocked` and keeps the full grant.
+- QuickBooks disconnect: when another connection in the runtime still uses the
+  same QuickBooks company, disconnecting one connection no longer revokes the
+  shared QuickBooks authorization, so the other connection keeps working.
+- QuickBooks and Xero reconnects no longer fail with `reason=connection_changed`
+  when the runtime renews the connection's tokens while the customer is on the
+  consent screen; the new consent replaces the renewed tokens.
+- Telephony API (PBX servers: FusionPBX and PBXware): onboarding jobs are
+  live (`POST .../workflows/provision-tenant`, `.../workflows/extension-with-did`,
+  `.../workflows/ring-group-setup`), each run as one job of PBX writes sent
+  at most once, in order. The PHP SDK and Laravel package 1.19.0 methods for
+  them now work in production. See [Telephony API](telephony.html).
+- Telephony API: PBX writes reach the PBX about one second sooner.
+
 ## 2026-12-14: production release
 
 - Telephony API (PBX servers: FusionPBX and PBXware): single writes are live.
@@ -959,30 +991,6 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
-- `GET /v1/providers`: each provider has a `logo_url`, an SVG logo served by
-  the runtime without signing so your product's browser can load it directly,
-  or `null` when the runtime has no logo for that provider. The developer
-  portal's Providers card shows the same logos.
-- Read-only connections: send `access: "read"` when you start a QuickBooks or
-  Xero connect session and the runtime refuses every write on that connection
-  with `connection.read_only`. Connection reads carry the new `access` field.
-  A reconnect without `access` keeps the mode. The PHP, Laravel, TypeScript and
-  Python SDKs take an `access` option on `Connections::start()`.
-- QuickBooks disconnect: when another connection in the runtime still uses the
-  same QuickBooks company, disconnecting one connection no longer revokes the
-  shared QuickBooks authorization, so the other connection keeps working.
-- Read-only Xero connections ask Xero only for read scopes
-  (`accounting.contacts.read`, `accounting.invoices.read`,
-  `accounting.payments.read`, `accounting.settings.read`), and accept a Xero
-  organisation in any base currency. Full-access Xero connections still need
-  CAD. A Xero reconnect to read-only while writes are still in flight fails
-  with `reason=access_change_blocked` and keeps the full grant.
-- QuickBooks and Xero reconnects no longer fail with `reason=connection_changed`
-  when the runtime renews the connection's tokens while the customer is on the
-  consent screen; the new consent replaces the renewed tokens.
-- `GET /v1/accounting/connections/{id}/capabilities`: on a read-only
-  connection every operation that would otherwise be available reports the
-  new reason `read_only`.
 - SDKs: the TypeScript and Python SDKs (merged, not yet published) gained the
   same `waiting` outbox state, `outboxNextAttemptAt()` (Python
   `outbox_next_attempt_at()`), `retryable()` / `resendWhen()` (Python
@@ -1008,9 +1016,6 @@ made; each reached production with the next release after it.
   connections for one carrier (for example one per warehouse or shipper
   account). Each new connect, and each hosted form link, makes a new
   connection; send `connection_id` to replace one connection's credentials.
-- Telephony API (PBX servers: FusionPBX and PBXware): onboarding jobs
-  (`POST .../workflows/provision-tenant`, `.../workflows/extension-with-did`,
-  `.../workflows/ring-group-setup`), each run as one job of PBX writes sent
-  at most once, in order. The PHP SDK methods for them shipped in 1.19.0;
-  `Telephony` clients in the TypeScript and Python SDKs (not yet published).
-  See [Telephony API](telephony.html).
+- SDKs: the `access` option on `Connections::start()` (PHP, Laravel,
+  TypeScript, Python) and `Telephony` clients in the TypeScript and Python
+  SDKs come with the next SDK releases (merged, not yet published).

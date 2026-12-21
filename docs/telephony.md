@@ -3,9 +3,8 @@
 > **Reads and writes are live in production.** Connecting a PBX server, its
 > settings and capabilities, the reads and the audio downloads (since
 > 2026-12-10), the `sip-credentials` read and the single [Writes](#writes)
-> (since 2026-12-14) work in production. The onboarding jobs
-> (`/workflows/...`) are not available in production yet: there they are
-> refused with `403 telephony.not_available`. The PHP SDK and Laravel package
+> (since 2026-12-14) and the onboarding jobs (`/workflows/...`) work in
+> production. The PHP SDK and Laravel package
 > have the [SDK](#sdk) methods from 1.19.0.
 
 The Telephony API connects your app to a customer's own PBX server, reads it
@@ -220,7 +219,8 @@ says what this server and API key can do:
   (switched off by the runtime), `writes_disabled` (the connection's write
   switch is off), `server_admin_writes_disabled` (a PBX tenant update or
   delete while the server owner's switch is off) or `not_available` (an
-  onboarding job, where onboarding jobs are not switched on yet: production).
+  onboarding job, where onboarding jobs are not switched on in this
+  environment).
   Treat an unknown reason as not supported.
 - `unsupported_fields`, `required_fields` and `field_rules` describe fields
   this PBX handles differently.
@@ -502,7 +502,7 @@ Writes (refused before anything is sent):
 | Status | Code | What to do |
 |---|---|---|
 | 400 | `request.validation_failed` | Send an `Idempotency-Key` of 8 to 128 printable characters, and fix the body |
-| 403 | `telephony.not_available` | Onboarding jobs are not switched on in this environment yet (production); use the single writes |
+| 403 | `telephony.not_available` | Onboarding jobs are not switched on in this environment; use the single writes |
 | 403 | `telephony.writes_disabled` | Turn on the connection's write switch |
 | 403 | `telephony.operation_disabled` | This write is switched off by the runtime |
 | 409 | `telephony.idempotency_conflict` | The key was used for another request; use a new key |

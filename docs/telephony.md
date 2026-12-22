@@ -288,9 +288,6 @@ because an old PBXware id can equal another extension's number.
 
 ### Lists for writes
 
-> **Not in production yet.** `packages`, `trunks` and `greetings` work on
-> staging now; production follows with the next release.
-
 - `packages` (PBXware): each package's `name` is what a PBX tenant create or
   update takes as `package`. FusionPBX has no packages: `capabilities`
   reports `vendor_limitation`.

@@ -41,7 +41,8 @@ Owners add webhooks on the app page in the Console (**Webhooks**):
   `connection.reconnect_required`, `connection.disconnected`) and the opt-in
   [`meeting.artifacts_ready`](#meetingartifacts_ready) and the opt-in
   [`accounting.mapping.ready`](#accountingmappingready) and the opt-in
-  [`connection.health_changed`](#connectionhealth_changed) are offered but not
+  [`connection.health_changed`](#connectionhealth_changed) and
+  [`context.index.ready`](#contextindexready) are offered but not
   ticked. The reserved `sync_job.failed` is not offered.
 
 A webhook with **no filter** (every event type except the explicit-only ones,
@@ -50,7 +51,7 @@ registered without an event list through the Console's API, carried over by an
 import from the Sandbox, or set up by the runtime team. The Console shows its events as "All events except
 accounting.document.status_changed, connection.connected,
 connection.reconnect_required, connection.disconnected, meeting.artifacts_ready,
-accounting.mapping.ready, connection.health_changed".
+accounting.mapping.ready, connection.health_changed, context.index.ready".
 
 An app can have up to 5 webhooks that are active or paused. The page shows the signing **secret** once, in
 the `.env` block (`INTEGRATION_RUNTIME_WEBHOOK_SECRET`). It is 32 random bytes
@@ -158,16 +159,18 @@ receiver then answers `200` and fires `WebhookReceived`. From Laravel package
 | `meeting.artifacts_ready` | A meeting's recording or transcript links are ready (stage `available`), or its answer stopped changing (stage `final`). | **No: explicit-only** |
 | `accounting.mapping.ready` | Mappings that earlier writes were refused for (`accounting.mapping_missing`) were written: resend those writes once. | **No: explicit-only** |
 | `connection.health_changed` | Calls to a connection's provider keep failing and the runtime paused them (`failing`), or a real call succeeded again (`recovered`). Any provider, PBX included. | **No: explicit-only** |
+| `context.index.ready` | A connection's customer lookup index finished building: [`POST /v1/context/lookups`](#contextindexready) now answers for it. Not enabled yet. | **No: explicit-only** |
 | `webhook.test` | An owner sent a [test event](#send-a-test-event) to this one webhook. **Not subscribable**: not offered in the Console and refused at registration. | **No: never subscribed** |
 
 **Explicit-only.** `accounting.document.status_changed`, the three
 `connection.*` status events, `connection.health_changed`,
-`meeting.artifacts_ready` and `accounting.mapping.ready`
+`meeting.artifacts_ready`, `accounting.mapping.ready` and `context.index.ready`
 are sent only to webhooks whose event list names them. A
 webhook with no filter never receives them, so adding them did not change what
 existing receivers get. The Console ticks `accounting.document.status_changed`
 by default for a new webhook; the `connection.*` events,
-`meeting.artifacts_ready` and `accounting.mapping.ready` are opt-in.
+`meeting.artifacts_ready`, `accounting.mapping.ready` and `context.index.ready`
+are opt-in.
 
 A webhook with no filter receives every other event type, and may receive event
 types added in a later release. Verify the signature, then answer `2xx` and
@@ -586,6 +589,49 @@ or not for sales): fix the rate in Xero, then resend.
 (answer `200`) but fire only `WebhookReceived`. TypeScript and Python export
 `ACCOUNTING_MAPPING_READY`.
 
+### `context.index.ready`
+
+**Not enabled yet.** The first `POST /v1/context/lookups` for a connection
+starts building its customer index and answers `index_not_ready` until the
+build finishes. This event says the build finished: lookups for that
+connection now answer from the index (schema `ContextIndexReadyWebhookPayload`).
+
+```json
+{
+  "schema_version": 1,
+  "delivery_id": "0190d3e1-7c10-7a00-9c40-2f3e4a5b6c7d",
+  "event_id": "conn_example_1:context.index.ready:accounting:1766300000000",
+  "event_type": "context.index.ready",
+  "occurred_at": "2026-12-21T10:15:02.118Z",
+  "app_id": "app_example",
+  "tenant_id": "tnt_example_1",
+  "data": {
+    "connection_id": "conn_example_1",
+    "provider_key": "quickbooks",
+    "provider_account_id": "9341458526548316",
+    "category": "accounting",
+    "record_count": 1250,
+    "built_at": "2026-12-21T10:15:02.118Z"
+  }
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `connection_id`, `provider_key` | string | The accounting connection. |
+| `provider_account_id` | string | The provider company the index was built from. |
+| `category` | string | `accounting`. |
+| `record_count` | integer | Customers in the index. |
+| `built_at` | string | When the build finished. |
+
+- **One per build.** A rebuild (after a company switch, for example) sends a
+  new event with a new `event_id`.
+- **No customer data.** The event carries counts only; look up with
+  `POST /v1/context/lookups`.
+- **Current company only.** An event queued before the connection moved to
+  another company is not sent (its delivery is skipped with
+  `context_index_ready_stale`).
+
 ## Reconnect a customer
 
 `connection.reconnect_required` means the provider no longer accepts the
@@ -889,4 +935,5 @@ The **Webhooks** page shows these on a delivery that did not succeed:
 | `quickbooks_status_binding_stale`, `accounting_status_binding_stale` | The connection was re-authorized or the document link changed before sending, so the old status was not sent. | No (skipped) |
 | `accounting_mapping_ready_stale` | The connection moved to another provider company before sending, so the old company's mapping-ready event was not sent. | No (skipped) |
 | `connection_health_stale` | The connection was disconnected, deleted, reconnected or changed status after the health change, so the health event was not sent. | No (skipped) |
+| `context_index_ready_stale` | The connection was disconnected, or moved to another provider company, before sending, so the index-ready event was not sent. | No (skipped) |
 | `secret_decrypt_failed` | The runtime could not use the webhook's secret. Contact support. | No |

@@ -15,6 +15,19 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-22: PHP SDK and Laravel package 1.20.0
+
+- `Telephony::packages()` and the `trunks` and `greetings` lists.
+- `connection.health_changed`: `WebhookEvent::CONNECTION_HEALTH_CHANGED`,
+  `isConnectionHealthEvent()` and `connectionHealth()`; in Laravel the
+  `ConnectionHealthChanged` event.
+- `Connections::start()` takes `access: 'read'` for a read-only QuickBooks or
+  Xero connection.
+- New `Context` client (Laravel `IntegrationRuntime::context()`). Customer
+  lookup and summary are not switched on in production yet (under Coming
+  next).
+- The Laravel package requires the SDK at `^1.20.0`.
+
 ## 2026-12-22: production release
 
 - Telephony API (PBX servers: FusionPBX and PBXware): three new lists.
@@ -1043,16 +1056,14 @@ made; each reached production with the next release after it.
   connections for one carrier (for example one per warehouse or shipper
   account). Each new connect, and each hosted form link, makes a new
   connection; send `connection_id` to replace one connection's credentials.
-- SDKs: the `access` option on `Connections::start()` (PHP, Laravel,
-  TypeScript, Python) and `Telephony` clients in the TypeScript and Python
-  SDKs come with the next SDK releases (merged, not yet published).
-- SDKs: `packages()` and the `trunks` and `greetings` lists in the `Telephony`
-  clients, the `connection.health_changed` constants and the Laravel event
-  `ConnectionHealthChanged` come with the next SDK releases (merged, not yet
-  published).
+- SDKs: the TypeScript and Python SDKs (merged, not yet published) gained the
+  `access` option on `Connections.start()`, `Telephony` clients with
+  `packages()` and the `trunks` and `greetings` lists, and the
+  `connection.health_changed` constants.
 - [Context API](context.html): find which customer a phone number or email
   address belongs to in the connected accounting system, and read their
-  balance and open invoices. The SDKs get a `Context` client, the developer
+  balance and open invoices. The PHP SDK and Laravel package have a `Context`
+  client from 1.20.0, the TypeScript and Python SDKs get one, the developer
   MCP server gets `list_context_operations`, `get_context_operation_example`
   and `validate_context_request`, and the Console's Connections page shows
   each connection's lookup index.

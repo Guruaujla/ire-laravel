@@ -115,9 +115,15 @@ build was running.
 GET /v1/context/connections/{connection_id}/records/customer/{provider_ref}/summary?tenant_id=…
 ```
 
-Use the `connection_id` and `provider_ref` of a match. Each summary is read
-from the accounting system when you ask, and covers every document of the
-customer there, not only the ones your app created.
+Use the `connection_id` and `provider_ref` of a match. The summary covers every
+document of the customer in the accounting system, not only the ones your app
+created.
+
+The first request for a customer reads the accounting system and takes a few
+seconds. For the next 15 minutes the answer comes at once from an encrypted
+copy. Once that copy is over a minute old, `stale` is `true` and a new one is
+being read: show what you have, and ask again after a few seconds if you need
+the newest figures. `observed_at` says when the summary was read.
 
 ```json
 {
@@ -215,8 +221,8 @@ Both routes only read, so it is always safe to send a request again.
 
 ## SDK
 
-The `Context` client comes with the next SDK releases (merged, not yet
-published).
+The PHP SDK and Laravel package have the `Context` client from 1.20.0. The
+TypeScript and Python clients are not published yet.
 
 PHP (Laravel: `IntegrationRuntime::context()`):
 
@@ -262,17 +268,16 @@ for result in answer["results"]:
 
 When your app uses customer lookup on a QuickBooks or Xero connection, Integration Engine keeps a lookup index for that connection:
 
-- **Phone numbers and email addresses are never stored.** We store only a keyed hash (HMAC-SHA256) of each one. The key is random, belongs to that one connection, and is itself stored encrypted. Without the key, a hash cannot be turned back into the phone number or email, even by trying every possible number.
+- **The index never holds phone numbers or email addresses.** It holds only a keyed hash (HMAC-SHA256) of each one. The key is random, belongs to that one connection, and is itself stored encrypted. Without the key, a hash cannot be turned back into the phone number or email, even by trying every possible number.
 - **Customer display names** are stored encrypted (AES-256-GCM), so a lookup can answer without calling QuickBooks or Xero.
-- **Summaries** (balance, open invoices, recent payments) are not stored today: each one is read from QuickBooks or Xero when you ask.
+- **Summaries** your app reads (the customer's name, phone numbers, email addresses, balance, open invoices, last payment and last invoice) are kept encrypted (AES-256-GCM) for up to 15 minutes after they were read from QuickBooks or Xero, so repeat reads during a call answer at once. While your app keeps asking, a newly read summary replaces the older one. After that it is deleted.
 - Each record also keeps its QuickBooks or Xero id, whether it is active, its parent customer, and when it last changed in the accounting system.
 
 Every stored item is tied to your app, the customer (tenant) and the connection. Another app, another tenant, or another connection cannot read it, and an encrypted value cannot be opened under another company.
 
-**Coming next, not in place yet.** When watches are released, summaries will be stored too:
+**Coming next, not in place yet.** When watches are released:
 
 - **Summaries of watched customers** will be stored encrypted while your app watches the customer.
-- **Summaries of other customers** your app reads will be kept encrypted for up to 15 minutes, so repeat reads during a call answer at once.
 
 ### When it is built and deleted
 

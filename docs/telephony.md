@@ -307,8 +307,8 @@ because an old PBXware id can equal another extension's number.
   connection's API key must be allowed on it, otherwise they answer
   `403 telephony.forbidden`, and `capabilities` reports them
   `instance_permission` with `missing: ["master_tenant"]`.
-- SDKs: `packages()` and the `trunks` and `greetings` lists come with the
-  next SDK release.
+- SDKs: `packages()` and the `trunks` and `greetings` lists are in the PHP SDK
+  and Laravel package from 1.20.0.
 
 ### Paging
 

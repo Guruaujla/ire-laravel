@@ -2,19 +2,18 @@
 
 Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
-## Unreleased
+## 1.20.0 (2026-12-22)
 
 - `IntegrationRuntime::context()` (customer lookup by phone or email) and the
-  `ContextIndexReady` event for `context.index.ready` (opt-in). Not in
-  production yet. The release that ships this raises the SDK requirement to
-  the version that adds `Context`.
+  `ContextIndexReady` event for `context.index.ready` (opt-in). In
+  production they are refused with `operation_not_enabled` until customer
+  lookup is switched on. Requires `ezee/integration-runtime-sdk` `^1.20.0`.
 - `docs/context.md`: the Context API guide.
 - `docs/telephony.md`: packages, trunks and greetings lists and the ring
-  group `greeting` (not in production until the runtime's next release).
+  group `greeting`.
 - New `ConnectionHealthChanged` event for `connection.health_changed`
   (opt-in): `health` (`failing` or `recovered`), `providerKey`,
-  `lastErrorCode`, `occurredAt`; `isFailing()` and `isRecovered()`. Not live
-  yet: see the API changelog.
+  `lastErrorCode`, `occurredAt`; `isFailing()` and `isRecovered()`.
 
 ## 1.19.0 (2026-12-10)
 

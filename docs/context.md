@@ -117,13 +117,17 @@ GET /v1/context/connections/{connection_id}/records/customer/{provider_ref}/summ
 
 Use the `connection_id` and `provider_ref` of a match. The summary covers every
 document of the customer in the accounting system, not only the ones your app
-created.
+created. `observed_at` says when it was read there.
 
-The first request for a customer reads the accounting system and takes a few
-seconds. For the next 15 minutes the answer comes at once from an encrypted
-copy. Once that copy is over a minute old, `stale` is `true` and a new one is
-being read: show what you have, and ask again after a few seconds if you need
-the newest figures. `observed_at` says when the summary was read.
+- **Any customer.** The first request reads the accounting system and takes a
+  few seconds. For the next 15 minutes the answer comes at once from an
+  encrypted copy. Once that copy is over a minute old, `stale` is `true` and a
+  new one is being read: show what you have, and ask again after a few seconds
+  if you need the newest figures.
+- **A customer you [watch](#watches)** is always answered at once, from the
+  summary we keep. If something may have changed since, `stale` is `true`: show
+  it as last known. We read the new one in the background and send
+  [`context.record.changed`](webhooks.md#contextrecordchanged) when it is there.
 
 ```json
 {
@@ -199,6 +203,10 @@ the newest figures. `observed_at` says when the summary was read.
   as zero.
 - **`included_sub_records`** lists the sub-customers billed with this customer
   whose documents are part of the amounts.
+- **`stale`** is `true` when a watched customer may have changed since
+  `observed_at`. Show the summary as last known; an update is coming. It is
+  `false` when we know of no change. We learn of most changes within minutes,
+  and of all within about two hours.
 - **`sequence`** only grows for a connection. When two summaries arrive out of
   order, keep the one with the higher `sequence`; when they are equal, the one
   with the later `observed_at`.
@@ -223,11 +231,16 @@ the customer is merged into another, deactivated or deleted, and when the
 connection is disconnected or moves to another company. A reconnect to the
 same company keeps it.
 
-On each event, read the customer's [summary](#summary) again. An event comes
+The first summary is read in the background as soon as the watch starts.
+
+On each event, read the customer's [summary](#summary) again. If that answer is
+`stale`, one more event follows when the new summary is there. An event comes
 when the customer record, or one of its invoices, payments, credits or
 refunds, was added, changed or deleted. A change to a sub-customer billed with
-the customer counts too. A deleted document sends an event when it was in a
-summary you read, or changed, since you started the watch. Events normally
+the customer counts too. A deleted document sends an event when it was open or
+the latest in a summary you read, or changed, since you started the watch. Any
+other deletion that changes the customer's balance sends one within about a
+day. Other events normally
 arrive within a few minutes, and within about two hours when the accounting
 system does not tell us about the change itself. QuickBooks comes first, then Xero.
 
@@ -237,14 +250,14 @@ system does not tell us about the change itself. QuickBooks comes first, then Xe
 | --- | --- |
 | `400 request.validation_failed` | Fix the request: a field is missing, unknown or out of range (more than 10 phone numbers, a `default_region` that is not two capital letters). |
 | `400 context.invalid_input` | Fix the request: a lookup with no phone or email, or a `default_region` that is not a known country. |
-| `403 operation_not_enabled`, `403 tenant_operation_not_enabled` | The summary is switched off. Show the match without a summary. |
+| `403 operation_not_enabled`, `403 tenant_operation_not_enabled` | Summaries, or watches, are switched off. Show the match without a summary; try the watch again later. |
 | `404 context.connection_not_found` | Use the `connection_id` of a lookup result of the same tenant. |
 | `404 context.record_not_found` | The customer is no longer there (merged into another, for example). Look the phone number or email address up again. |
 | `409 context.index_not_ready` | A watch needs the connection's index. Look the customer up, wait for [`context.index.ready`](webhooks.md), then start the watch again. |
 | `409 context.index_too_large` | The connection has more than 100,000 customers, so none can be watched. |
 | `409 context.watch_limit_reached` | The connection has 25,000 watched customers. End watches you no longer need. |
 | `409 context.reconnect_required` | Ask the customer to [reconnect](webhooks.md#reconnect-a-customer). |
-| `422 context.category_not_supported` | This provider has no summary yet. Show the match without one. |
+| `422 context.category_not_supported` | This provider has no summary, or no watches, yet. Show the match without them. |
 | `429 context.rate_limited` | Wait for `Retry-After`, then ask again. |
 | `503 context.provider_unavailable` | Ask once more. If it repeats, show the match without a summary. |
 
@@ -295,6 +308,35 @@ for result in answer["results"]:
             tenant_id, result["connection_id"], result["matches"][0]["provider_ref"]
         )
 ```
+
+Watches: `watch()`, `unwatch()` and `watches()`. Watch first, then read the
+summary, and read it again on each change event. PHP (Laravel):
+
+```php
+$context = IntegrationRuntime::context();
+$context->watch($tenantId, $connectionId, $providerRef);
+$summary = $context->summary($tenantId, $connectionId, $providerRef);
+
+// A listener for the Laravel package's event
+public function handle(ContextRecordChanged $event): void
+{
+    // Skip an event whose $event->sequence is not higher than the last one
+    // you handled for this customer: events can repeat or arrive late.
+    if ($event->watchEnded()) {
+        // merged, deactivated or deleted: stop showing the customer
+        return;
+    }
+    // your own job, which reads the summary again
+    RefreshCustomerCard::dispatch($event->tenantId, $event->connectionId, $event->providerRef);
+}
+```
+
+`watch()` and `unwatch()` take the same arguments in TypeScript and Python.
+`watches()` returns one page; pass `next_cursor` back until it is null:
+
+- PHP: `$context->watches($tenantId, $connectionId, cursor: $next)`
+- TypeScript: `context.watches(tenantId, connectionId, { cursor: next })`
+- Python: `context.watches(tenant_id, connection_id, cursor=next)`
 
 ## What we store
 

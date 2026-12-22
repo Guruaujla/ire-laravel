@@ -681,7 +681,8 @@ payments, credits or refunds (schema `ContextRecordChangedWebhookPayload`).
 - **Ignore old events.** Deliveries can arrive out of order. Skip an event whose
   `sequence` is not higher than the last one you handled for that customer.
 - **At most one event per customer per minute.** Changes within that minute
-  are announced together, and the last change is always announced.
+  are announced together, and the last change is always announced. One more
+  comes at once when a summary you were given as `stale` has been read again.
 - **It can come without a visible difference.** An edit that does not change
   the summary (a memo on an invoice, for example) sends an event too.
 - **Current company only.** An event queued before the connection was

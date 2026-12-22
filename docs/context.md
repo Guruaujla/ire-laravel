@@ -1,0 +1,286 @@
+# Context API
+
+> **Not enabled yet.** Until it is switched on, a lookup answers `unavailable`
+> with reason `not_enabled` and a summary answers `403 operation_not_enabled`. The [changelog](changelog.md) says when.
+
+The Context API answers "who is calling?" for a communication app. Give it a
+phone number or an email address and it tells you which customer that is in the
+tenant's connected accounting system, then reads that customer's balance and
+open invoices. The code is the same for every accounting provider. QuickBooks
+comes first, then Xero.
+
+It only reads. It never writes to the accounting system.
+
+## Steps
+
+1. Sign every `/v1` request. Use an SDK: PHP (`Context`), the Laravel package
+   (`IntegrationRuntime::context()`), TypeScript or Python (`Context`). See
+   [SDK](#sdk).
+2. Register or resolve the runtime `tenant_id` (`POST /v1/tenants`) and connect
+   the customer's accounting system. An app that never writes accounting data
+   can connect with `access` set to `read`.
+3. Send one [lookup](#lookup) right after the connection is made. The first
+   lookup starts building that connection's index.
+4. Wait for [`context.index.ready`](webhooks.md#contextindexready), or look up
+   again after `retry_after` seconds.
+5. On each call or message, look the phone number or email address up, then
+   read the matched customer's [summary](#summary).
+
+## Lookup
+
+```json
+POST /v1/context/lookups
+{
+  "tenant_id": "…",
+  "phones": ["+14165550123"],
+  "emails": ["ana@example.com"],
+  "default_region": "CA"
+}
+```
+
+- Send up to 10 phone numbers and 10 email addresses, at least one in total.
+- Send phones in E.164 (`+14165550123`). `default_region` is only for numbers
+  written without a country code; without it, those numbers are listed in
+  `invalid`.
+- The answer comes from an index, so a lookup makes no call to the accounting
+  system.
+
+```json
+{
+  "results": [
+    {
+      "connection_id": "conn_example_1",
+      "provider_key": "quickbooks",
+      "category": "accounting",
+      "status": "matched",
+      "reason": null,
+      "retry_after": null,
+      "matches": [
+        {
+          "record_type": "customer",
+          "provider_ref": "58",
+          "display_name": "Maple Dental",
+          "active": true,
+          "parent_ref": null,
+          "matched_on": [{ "kind": "phone", "index": 0, "source": "record" }]
+        }
+      ],
+      "more": false
+    }
+  ],
+  "invalid": []
+}
+```
+
+There is one result per connected accounting system. `status` is one of:
+
+| `status` | Meaning | What to do |
+| --- | --- | --- |
+| `matched` | One customer. | Show it and read its summary. |
+| `ambiguous` | Several customers share the phone number or email address. | Let the user pick from `matches`. `more` is `true` when there are more than the 10 listed. |
+| `none` | No customer has it. | Show an unknown caller. |
+| `unavailable` | This connection cannot answer now. `reason` says why. | See the next table. |
+
+Treat a `status` you do not know as `unavailable`.
+
+| `reason` | Meaning | What to do |
+| --- | --- | --- |
+| `index_not_ready` | The index is being built or brought up to date. | Look up again after `retry_after` seconds. |
+| `reconnect_required` | The accounting system no longer accepts the connection. | Ask the customer to [reconnect](webhooks.md#reconnect-a-customer). |
+| `index_too_large` | The company has more customers than an index holds. | Show the caller without a match. |
+| `category_not_supported` | Lookup does not support this provider yet. | Show the caller without a match. |
+| `not_enabled` | Lookup is switched off. | Show the caller without a match. |
+
+Treat a `reason` you do not know like `index_too_large`; when `retry_after` is
+set, look up again after that many seconds.
+
+`matched_on` says which input matched (`kind` and its position, `index`) and
+where: the customer's own field (`record`), a contact person of the customer
+(`sub_record`) or a sub-customer billed with it (`sub_customer`).
+
+`invalid` lists the inputs that are not a valid phone number or email address,
+by position. Their values are never repeated.
+
+### How fresh the index is
+
+A new or changed customer in the accounting system is normally found within an
+hour. The index is brought up to date while you use it: an index that has
+fallen more than an hour behind answers `index_not_ready` and catches up. In the
+first hour after a build finishes, a lookup can miss changes made while the
+build was running.
+
+## Summary
+
+```text
+GET /v1/context/connections/{connection_id}/records/customer/{provider_ref}/summary?tenant_id=…
+```
+
+Use the `connection_id` and `provider_ref` of a match. Each summary is read
+from the accounting system when you ask, and covers every document of the
+customer there, not only the ones your app created.
+
+```json
+{
+  "connection_id": "conn_example_1",
+  "provider_key": "quickbooks",
+  "category": "accounting",
+  "record_type": "customer",
+  "provider_ref": "58",
+  "display_name": "Maple Dental",
+  "company_name": "Maple Dental Inc.",
+  "emails": ["ana@example.com"],
+  "phones": ["+14165550123"],
+  "active": true,
+  "parent_ref": null,
+  "included_sub_records": [],
+  "url": "https://app.example.com/customer/58",
+  "sequence": 1766300000000,
+  "provider_updated_at": "2026-12-20T16:02:11.000Z",
+  "observed_at": "2026-12-21T10:20:00.000Z",
+  "stale": false,
+  "incomplete_fields": [],
+  "accounting": {
+    "currency": "CAD",
+    "balance": "1250.00",
+    "overdue_balance": "450.00",
+    "unapplied_credit": "0.00",
+    "open_invoice_count": 2,
+    "open_invoices": [
+      {
+        "provider_ref": "901",
+        "number": "INV-1042",
+        "issue_date": "2026-11-01",
+        "due_date": "2026-12-01",
+        "total_amount": "450.00",
+        "balance": "450.00",
+        "currency": "CAD",
+        "status": "overdue",
+        "url": "https://app.example.com/invoice/901",
+        "online_url": null
+      },
+      {
+        "provider_ref": "944",
+        "number": "INV-1077",
+        "issue_date": "2026-12-10",
+        "due_date": "2027-01-09",
+        "total_amount": "800.00",
+        "balance": "800.00",
+        "currency": "CAD",
+        "status": "open",
+        "url": "https://app.example.com/invoice/944",
+        "online_url": null
+      }
+    ],
+    "last_payment": { "date": "2026-11-18", "amount": "300.00" },
+    "last_invoice": {
+      "provider_ref": "944",
+      "number": "INV-1077",
+      "issue_date": "2026-12-10",
+      "total_amount": "800.00"
+    }
+  }
+}
+```
+
+- **Amounts** are decimal strings in `accounting.currency`. A negative
+  `balance` means the customer is in credit.
+- **`open_invoices`** lists up to 5, oldest due date first.
+  `open_invoice_count` counts them all.
+- **`active`** is `false` when the customer was made inactive in the accounting
+  system. QuickBooks does that when a user deletes a customer.
+- **`incomplete_fields`** lists what could not be read completely, by path (for
+  example `accounting.unapplied_credit`). Show such an amount as unknown, never
+  as zero.
+- **`included_sub_records`** lists the sub-customers billed with this customer
+  whose documents are part of the amounts.
+- **`sequence`** only grows for a connection. When two summaries arrive out of
+  order, keep the one with the higher `sequence`; when they are equal, the one
+  with the later `observed_at`.
+
+### Errors
+
+| Error | What to do |
+| --- | --- |
+| `400 request.validation_failed` | Fix the request: a field is missing, unknown or out of range (more than 10 phone numbers, a `default_region` that is not two capital letters). |
+| `400 context.invalid_input` | Fix the request: a lookup with no phone or email, or a `default_region` that is not a known country. |
+| `403 operation_not_enabled`, `403 tenant_operation_not_enabled` | The summary is switched off. Show the match without a summary. |
+| `404 context.connection_not_found` | Use the `connection_id` of a lookup result of the same tenant. |
+| `404 context.record_not_found` | The customer is no longer there (merged into another, for example). Look the phone number or email address up again. |
+| `409 context.reconnect_required` | Ask the customer to [reconnect](webhooks.md#reconnect-a-customer). |
+| `422 context.category_not_supported` | This provider has no summary yet. Show the match without one. |
+| `429 context.rate_limited` | Wait for `Retry-After`, then ask again. |
+| `503 context.provider_unavailable` | Ask once more. If it repeats, show the match without a summary. |
+
+Both routes only read, so it is always safe to send a request again.
+
+## SDK
+
+The `Context` client comes with the next SDK releases (merged, not yet
+published).
+
+PHP (Laravel: `IntegrationRuntime::context()`):
+
+```php
+$context = new Context($client);
+$answer = $context->lookup($tenantId, phones: ['+14165550123'], defaultRegion: 'CA');
+foreach ($answer['results'] as $result) {
+    if ($result['status'] === 'matched') {
+        $summary = $context->summary(
+            $tenantId,
+            $result['connection_id'],
+            $result['matches'][0]['provider_ref'],
+        );
+    }
+}
+```
+
+TypeScript:
+
+```ts
+const context = new Context(client);
+const answer = await context.lookup(tenantId, { phones: ["+14165550123"] });
+const result = answer.results.find((r) => r.status === "matched");
+const match = result?.matches[0];
+if (result && match) {
+  const summary = await context.summary(tenantId, result.connection_id, match.provider_ref);
+}
+```
+
+Python:
+
+```python
+context = Context(client)
+answer = context.lookup(tenant_id, phones=["+14165550123"])
+for result in answer["results"]:
+    if result["status"] == "matched":
+        summary = context.summary(
+            tenant_id, result["connection_id"], result["matches"][0]["provider_ref"]
+        )
+```
+
+## What we store
+
+When your app uses customer lookup on a QuickBooks or Xero connection, Integration Engine keeps a lookup index for that connection:
+
+- **Phone numbers and email addresses are never stored.** We store only a keyed hash (HMAC-SHA256) of each one. The key is random, belongs to that one connection, and is itself stored encrypted. Without the key, a hash cannot be turned back into the phone number or email, even by trying every possible number.
+- **Customer display names** are stored encrypted (AES-256-GCM), so a lookup can answer without calling QuickBooks or Xero.
+- **Summaries** (balance, open invoices, recent payments) are not stored today: each one is read from QuickBooks or Xero when you ask.
+- Each record also keeps its QuickBooks or Xero id, whether it is active, its parent customer, and when it last changed in the accounting system.
+
+Every stored item is tied to your app, the customer (tenant) and the connection. Another app, another tenant, or another connection cannot read it, and an encrypted value cannot be opened under another company.
+
+**Coming next, not in place yet.** When watches are released, summaries will be stored too:
+
+- **Summaries of watched customers** will be stored encrypted while your app watches the customer.
+- **Summaries of other customers** your app reads will be kept encrypted for up to 15 minutes, so repeat reads during a call answer at once.
+
+### When it is built and deleted
+
+- The index is built only after your app's first lookup on a connection.
+- It is deleted within 24 hours after the connection is disconnected, or when it connects to a different company.
+- It is deleted after 30 days with no lookup and no watched customer.
+
+### What we never do
+
+- We never write to QuickBooks or Xero for this feature. Every call is a read.
+- We never put phone numbers, emails, names or summaries in logs, job records, audit rows or analytics. Those carry counts only.

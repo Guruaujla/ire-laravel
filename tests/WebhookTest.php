@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace Ezee\IntegrationRuntime\Laravel\Tests;
 
+use Ezee\IntegrationRuntime\Context;
 use Ezee\IntegrationRuntime\Laravel\Events\AccountingDocumentStatusChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\AccountingMappingReady;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionHealthChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionReconnectRequired;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionStatusChanged;
+use Ezee\IntegrationRuntime\Laravel\Events\ContextIndexReady;
 use Ezee\IntegrationRuntime\Laravel\Events\MeetingArtifactsReady;
 use Ezee\IntegrationRuntime\Laravel\Events\SyncJobCompleted;
 use Ezee\IntegrationRuntime\Laravel\Events\SyncJobDeadLettered;
+use Ezee\IntegrationRuntime\Laravel\Events\SyncJobFailed;
 use Ezee\IntegrationRuntime\Laravel\Events\SyncJobResolved;
 use Ezee\IntegrationRuntime\Laravel\Events\WebhookReceived;
 use Ezee\IntegrationRuntime\Laravel\Events\WebhookTestReceived;
+use Ezee\IntegrationRuntime\Laravel\Facades\IntegrationRuntime;
 use Ezee\IntegrationRuntime\Signer;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
@@ -286,6 +290,61 @@ final class WebhookTest extends TestCase
             && $e->occurredAt === '2026-12-21T12:00:00.005Z');
         Event::assertNotDispatched(ConnectionStatusChanged::class);
         Event::assertNotDispatched(SyncJobCompleted::class);
+    }
+
+    public function test_context_index_ready_fires_its_event_once(): void
+    {
+        $this->fakeRuntime(); // any runtime call would fail the test
+        Event::fake();
+        $body = json_encode([
+            'schema_version' => 1,
+            'delivery_id' => 'dlv_context',
+            'event_id' => 'conn_1:context.index.ready:accounting:1766300000000',
+            'event_type' => 'context.index.ready',
+            'occurred_at' => '2026-12-21T10:15:03.000Z',
+            'app_id' => 'app_erp',
+            'tenant_id' => 'tnt_1',
+            'data' => [
+                'connection_id' => 'conn_1',
+                'provider_key' => 'quickbooks',
+                'provider_account_id' => '9341458526548316',
+                'category' => 'accounting',
+                'record_count' => 1250,
+                'built_at' => '2026-12-21T10:15:02.118Z',
+            ],
+        ], JSON_THROW_ON_ERROR);
+        $this->deliver($body)->assertOk();
+        $this->deliver($body)->assertOk(); // redelivery, same delivery_id
+
+        Event::assertDispatchedTimes(WebhookReceived::class, 1);
+        Event::assertDispatchedTimes(ContextIndexReady::class, 1);
+        Event::assertDispatched(ContextIndexReady::class, fn(ContextIndexReady $e) => $e->tenantId === 'tnt_1'
+            && $e->connectionId === 'conn_1'
+            && $e->providerKey === 'quickbooks'
+            && $e->providerAccountId === '9341458526548316'
+            && $e->category === 'accounting'
+            && $e->recordCount === 1250
+            && $e->builtAt === '2026-12-21T10:15:02.118Z'
+            && $e->event->deliveryId === 'dlv_context');
+        foreach ([
+            AccountingDocumentStatusChanged::class, AccountingMappingReady::class,
+            ConnectionHealthChanged::class, ConnectionReconnectRequired::class, ConnectionStatusChanged::class,
+            MeetingArtifactsReady::class, SyncJobCompleted::class, SyncJobDeadLettered::class,
+            SyncJobFailed::class, SyncJobResolved::class, WebhookTestReceived::class,
+        ] as $other) {
+            Event::assertNotDispatched($other);
+        }
+    }
+
+    public function test_context_returns_the_sdk_class_on_the_configured_client(): void
+    {
+        $transport = $this->fakeRuntime(self::runtimeJson(200, ['results' => [], 'invalid' => []]));
+        $context = IntegrationRuntime::context();
+
+        self::assertInstanceOf(Context::class, $context);
+        self::assertSame(['results' => [], 'invalid' => []], $context->lookup('tnt_1', ['+16045550101']));
+        self::assertSame('/v1/context/lookups', $transport->requests[0]->getUri()->getPath());
+        self::assertSame('app_erp', $transport->requests[0]->getHeaderLine('X-IR-App-Id'));
     }
 
     public function test_the_test_event_is_acknowledged_and_fires_its_event(): void

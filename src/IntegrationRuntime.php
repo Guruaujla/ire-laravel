@@ -9,6 +9,7 @@ use Ezee\IntegrationRuntime\Activity;
 use Ezee\IntegrationRuntime\Calendar;
 use Ezee\IntegrationRuntime\Client;
 use Ezee\IntegrationRuntime\Connections;
+use Ezee\IntegrationRuntime\Context;
 use Ezee\IntegrationRuntime\Email;
 use Ezee\IntegrationRuntime\Jobs;
 use Ezee\IntegrationRuntime\Laravel\Jobs\WaitForSyncJob;
@@ -71,6 +72,12 @@ final class IntegrationRuntime
     public function calendar(): Calendar
     {
         return new Calendar($this->client);
+    }
+
+    /** The Context API (`/v1/context/*`): which customer a phone number or email address belongs to. */
+    public function context(): Context
+    {
+        return new Context($this->client);
     }
 
     /** The provider-neutral Email API (`/v1/email/*`): send email from a person's connected mailbox. */

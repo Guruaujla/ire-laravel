@@ -4,6 +4,11 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+- `IntegrationRuntime::context()` (customer lookup by phone or email) and the
+  `ContextIndexReady` event for `context.index.ready` (opt-in). Not in
+  production yet. The release that ships this raises the SDK requirement to
+  the version that adds `Context`.
+- `docs/context.md`: the Context API guide.
 - `docs/telephony.md`: packages, trunks and greetings lists and the ring
   group `greeting` (not in production until the runtime's next release).
 - New `ConnectionHealthChanged` event for `connection.health_changed`

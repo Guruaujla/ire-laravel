@@ -13,6 +13,7 @@ use Ezee\IntegrationRuntime\Laravel\Events\ConnectionHealthChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionReconnectRequired;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionStatusChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\MeetingArtifactsReady;
+use Ezee\IntegrationRuntime\Laravel\Events\ContextIndexReady;
 use Ezee\IntegrationRuntime\Laravel\Events\Factory;
 use Ezee\IntegrationRuntime\Laravel\Events\WebhookReceived;
 use Ezee\IntegrationRuntime\Laravel\Events\WebhookTestReceived;
@@ -97,6 +98,9 @@ final class WebhookController
             }
             if ($event->eventType === 'connection.health_changed') {
                 $events->dispatch(ConnectionHealthChanged::fromWebhook($event));
+            }
+            if ($event->eventType === 'context.index.ready') {
+                $events->dispatch(ContextIndexReady::fromWebhook($event));
             }
             if ($event->eventType === 'webhook.test') {
                 $data = $event->payload['data'] ?? null;

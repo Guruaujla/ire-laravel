@@ -1050,3 +1050,9 @@ made; each reached production with the next release after it.
   clients, the `connection.health_changed` constants and the Laravel event
   `ConnectionHealthChanged` come with the next SDK releases (merged, not yet
   published).
+- [Context API](context.html): find which customer a phone number or email
+  address belongs to in the connected accounting system, and read their
+  balance and open invoices. The SDKs get a `Context` client, the developer
+  MCP server gets `list_context_operations`, `get_context_operation_example`
+  and `validate_context_request`, and the Console's Connections page shows
+  each connection's lookup index.

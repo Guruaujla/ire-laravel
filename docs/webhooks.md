@@ -42,7 +42,8 @@ Owners add webhooks on the app page in the Console (**Webhooks**):
   [`meeting.artifacts_ready`](#meetingartifacts_ready) and the opt-in
   [`accounting.mapping.ready`](#accountingmappingready) and the opt-in
   [`connection.health_changed`](#connectionhealth_changed) and
-  [`context.index.ready`](#contextindexready) are offered but not
+  [`context.index.ready`](#contextindexready) and
+  [`context.record.changed`](#contextrecordchanged) are offered but not
   ticked. The reserved `sync_job.failed` is not offered.
 
 A webhook with **no filter** (every event type except the explicit-only ones,
@@ -51,7 +52,7 @@ registered without an event list through the Console's API, carried over by an
 import from the Sandbox, or set up by the runtime team. The Console shows its events as "All events except
 accounting.document.status_changed, connection.connected,
 connection.reconnect_required, connection.disconnected, meeting.artifacts_ready,
-accounting.mapping.ready, connection.health_changed, context.index.ready".
+accounting.mapping.ready, connection.health_changed, context.index.ready, context.record.changed".
 
 An app can have up to 5 webhooks that are active or paused. The page shows the signing **secret** once, in
 the `.env` block (`INTEGRATION_RUNTIME_WEBHOOK_SECRET`). It is 32 random bytes
@@ -160,17 +161,18 @@ receiver then answers `200` and fires `WebhookReceived`. From Laravel package
 | `accounting.mapping.ready` | Mappings that earlier writes were refused for (`accounting.mapping_missing`) were written: resend those writes once. | **No: explicit-only** |
 | `connection.health_changed` | Calls to a connection's provider keep failing and the runtime paused them (`failing`), or a real call succeeded again (`recovered`). Any provider, PBX included. | **No: explicit-only** |
 | `context.index.ready` | A connection's customer lookup index finished building: [`POST /v1/context/lookups`](#contextindexready) now answers for it. Not enabled yet. | **No: explicit-only** |
+| `context.record.changed` | A customer your app [watches](context.md#watches) changed in the accounting system. Not enabled yet. | **No: explicit-only** |
 | `webhook.test` | An owner sent a [test event](#send-a-test-event) to this one webhook. **Not subscribable**: not offered in the Console and refused at registration. | **No: never subscribed** |
 
 **Explicit-only.** `accounting.document.status_changed`, the three
 `connection.*` status events, `connection.health_changed`,
-`meeting.artifacts_ready`, `accounting.mapping.ready` and `context.index.ready`
-are sent only to webhooks whose event list names them. A
+`meeting.artifacts_ready`, `accounting.mapping.ready`, `context.index.ready`
+and `context.record.changed` are sent only to webhooks whose event list names them. A
 webhook with no filter never receives them, so adding them did not change what
 existing receivers get. The Console ticks `accounting.document.status_changed`
 by default for a new webhook; the `connection.*` events,
-`meeting.artifacts_ready`, `accounting.mapping.ready` and `context.index.ready`
-are opt-in.
+`meeting.artifacts_ready`, `accounting.mapping.ready`, `context.index.ready`
+and `context.record.changed` are opt-in.
 
 A webhook with no filter receives every other event type, and may receive event
 types added in a later release. Verify the signature, then answer `2xx` and
@@ -632,6 +634,60 @@ connection now answer from the index (schema `ContextIndexReadyWebhookPayload`).
   another company is not sent (its delivery is skipped with
   `context_index_ready_stale`).
 
+### `context.record.changed`
+
+**Not enabled yet.** A customer your app [watches](context.md#watches) changed
+in the accounting system: the customer record itself, or one of its invoices,
+payments, credits or refunds (schema `ContextRecordChangedWebhookPayload`).
+
+```json
+{
+  "schema_version": 1,
+  "delivery_id": "0190d3e1-7c10-7a00-9c40-2f3e4a5b6c7d",
+  "event_id": "conn_example_1:context.record.changed:customer:58:1766300000001",
+  "event_type": "context.record.changed",
+  "occurred_at": "2026-12-22T10:15:02.118Z",
+  "app_id": "app_example",
+  "tenant_id": "tnt_example_1",
+  "data": {
+    "connection_id": "conn_example_1",
+    "provider_key": "quickbooks",
+    "provider_account_id": "9341458526548316",
+    "category": "accounting",
+    "record_type": "customer",
+    "provider_ref": "58",
+    "sequence": 1766300000001,
+    "change": "updated",
+    "merged_into": null
+  }
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `connection_id`, `provider_key` | string | The accounting connection. |
+| `provider_account_id` | string | The provider company the customer is in. |
+| `category` | string | `accounting`. |
+| `record_type`, `provider_ref` | string | The customer you watch. |
+| `sequence` | integer | The connection's change counter at this change. It only grows. |
+| `change` | string | `updated`, `merged`, `deactivated` or `deleted`. |
+| `merged_into` | string or null | For `merged`: the customer it was merged into, when the accounting system says. |
+
+- **Read the summary again.** The event carries no customer data. On
+  `updated`, call the [summary](context.md#summary) and replace what you show.
+  Treat a `change` you do not know as `updated`.
+- **`merged`, `deactivated` and `deleted` end the watch.** Stop showing the
+  customer, or watch the one in `merged_into`.
+- **Ignore old events.** Deliveries can arrive out of order. Skip an event whose
+  `sequence` is not higher than the last one you handled for that customer.
+- **At most one event per customer per minute.** Changes within that minute
+  are announced together, and the last change is always announced.
+- **It can come without a visible difference.** An edit that does not change
+  the summary (a memo on an invoice, for example) sends an event too.
+- **Current company only.** An event queued before the connection was
+  disconnected or moved to another company is not sent (its delivery is
+  skipped with `context_record_changed_stale`).
+
 ## Reconnect a customer
 
 `connection.reconnect_required` means the provider no longer accepts the
@@ -936,4 +992,5 @@ The **Webhooks** page shows these on a delivery that did not succeed:
 | `accounting_mapping_ready_stale` | The connection moved to another provider company before sending, so the old company's mapping-ready event was not sent. | No (skipped) |
 | `connection_health_stale` | The connection was disconnected, deleted, reconnected or changed status after the health change, so the health event was not sent. | No (skipped) |
 | `context_index_ready_stale` | The connection was disconnected, or moved to another provider company, before sending, so the index-ready event was not sent. | No (skipped) |
+| `context_record_changed_stale` | The connection was disconnected, or moved to another provider company, before sending, so the change event was not sent. | No (skipped) |
 | `secret_decrypt_failed` | The runtime could not use the webhook's secret. Contact support. | No |

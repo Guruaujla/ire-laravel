@@ -203,7 +203,35 @@ the newest figures. `observed_at` says when the summary was read.
   order, keep the one with the higher `sequence`; when they are equal, the one
   with the later `observed_at`.
 
-### Errors
+## Watches
+
+A watch names a customer you want to hear about. When it changes in the
+accounting system, we send
+[`context.record.changed`](webhooks.md#contextrecordchanged) to your webhook
+(add the event to the webhook's list first). The routes are:
+
+- `PUT /v1/context/connections/{connection_id}/watches/customer/{provider_ref}`
+  with the body `{"tenant_id": "..."}` starts a watch. It answers the
+  connection's `sequence`. Start the watch first and read the summary second,
+  so no change in between is missed.
+- `DELETE` on the same path, with `tenant_id` in the query, ends it.
+- `GET /v1/context/connections/{connection_id}/watches?tenant_id=...` lists
+  them, up to 500 a page (`limit`), with `next_cursor`.
+
+A connection can have 25,000 watched customers. A watch ends by itself when
+the customer is merged into another, deactivated or deleted, and when the
+connection is disconnected or moves to another company. A reconnect to the
+same company keeps it.
+
+On each event, read the customer's [summary](#summary) again. An event comes
+when the customer record, or one of its invoices, payments, credits or
+refunds, was added, changed or deleted. A change to a sub-customer billed with
+the customer counts too. A deleted document sends an event when it was in a
+summary you read, or changed, since you started the watch. Events normally
+arrive within a few minutes, and within about two hours when the accounting
+system does not tell us about the change itself. QuickBooks comes first, then Xero.
+
+## Errors
 
 | Error | What to do |
 | --- | --- |
@@ -212,12 +240,16 @@ the newest figures. `observed_at` says when the summary was read.
 | `403 operation_not_enabled`, `403 tenant_operation_not_enabled` | The summary is switched off. Show the match without a summary. |
 | `404 context.connection_not_found` | Use the `connection_id` of a lookup result of the same tenant. |
 | `404 context.record_not_found` | The customer is no longer there (merged into another, for example). Look the phone number or email address up again. |
+| `409 context.index_not_ready` | A watch needs the connection's index. Look the customer up, wait for [`context.index.ready`](webhooks.md), then start the watch again. |
+| `409 context.index_too_large` | The connection has more than 100,000 customers, so none can be watched. |
+| `409 context.watch_limit_reached` | The connection has 25,000 watched customers. End watches you no longer need. |
 | `409 context.reconnect_required` | Ask the customer to [reconnect](webhooks.md#reconnect-a-customer). |
 | `422 context.category_not_supported` | This provider has no summary yet. Show the match without one. |
 | `429 context.rate_limited` | Wait for `Retry-After`, then ask again. |
 | `503 context.provider_unavailable` | Ask once more. If it repeats, show the match without a summary. |
 
-Both routes only read, so it is always safe to send a request again.
+Lookup and summary only read, and starting or ending a watch twice changes
+nothing more, so it is always safe to send a request again.
 
 ## SDK
 

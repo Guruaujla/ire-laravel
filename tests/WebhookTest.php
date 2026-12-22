@@ -11,6 +11,7 @@ use Ezee\IntegrationRuntime\Laravel\Events\ConnectionHealthChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionReconnectRequired;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionStatusChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\ContextIndexReady;
+use Ezee\IntegrationRuntime\Laravel\Events\ContextRecordChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\MeetingArtifactsReady;
 use Ezee\IntegrationRuntime\Laravel\Events\SyncJobCompleted;
 use Ezee\IntegrationRuntime\Laravel\Events\SyncJobDeadLettered;
@@ -329,6 +330,57 @@ final class WebhookTest extends TestCase
         foreach ([
             AccountingDocumentStatusChanged::class, AccountingMappingReady::class,
             ConnectionHealthChanged::class, ConnectionReconnectRequired::class, ConnectionStatusChanged::class,
+            MeetingArtifactsReady::class, SyncJobCompleted::class, SyncJobDeadLettered::class,
+            SyncJobFailed::class, SyncJobResolved::class, WebhookTestReceived::class,
+        ] as $other) {
+            Event::assertNotDispatched($other);
+        }
+    }
+
+    public function test_context_record_changed_fires_its_event_once(): void
+    {
+        $this->fakeRuntime(); // any runtime call would fail the test
+        Event::fake();
+        $body = json_encode([
+            'schema_version' => 1,
+            'delivery_id' => 'dlv_context',
+            'event_id' => 'conn_1:context.record.changed:customer:58:1766300000001',
+            'event_type' => 'context.record.changed',
+            'occurred_at' => '2026-12-21T10:15:03.000Z',
+            'app_id' => 'app_erp',
+            'tenant_id' => 'tnt_1',
+            'data' => [
+                'connection_id' => 'conn_1',
+                'provider_key' => 'quickbooks',
+                'provider_account_id' => '9341458526548316',
+                'category' => 'accounting',
+                'record_type' => 'customer',
+                'provider_ref' => '58',
+                'sequence' => 1766300000001,
+                'change' => 'merged',
+                'merged_into' => '61',
+            ],
+        ], JSON_THROW_ON_ERROR);
+        $this->deliver($body)->assertOk();
+        $this->deliver($body)->assertOk(); // redelivery, same delivery_id
+
+        Event::assertDispatchedTimes(WebhookReceived::class, 1);
+        Event::assertDispatchedTimes(ContextRecordChanged::class, 1);
+        Event::assertDispatched(ContextRecordChanged::class, fn(ContextRecordChanged $e) => $e->tenantId === 'tnt_1'
+            && $e->connectionId === 'conn_1'
+            && $e->providerKey === 'quickbooks'
+            && $e->providerAccountId === '9341458526548316'
+            && $e->category === 'accounting'
+            && $e->recordType === 'customer'
+            && $e->providerRef === '58'
+            && $e->sequence === 1766300000001
+            && $e->change === 'merged'
+            && $e->mergedInto === '61'
+            && $e->watchEnded()
+            && $e->event->deliveryId === 'dlv_context');
+        foreach ([
+            AccountingDocumentStatusChanged::class, AccountingMappingReady::class,
+            ContextIndexReady::class, ConnectionHealthChanged::class, ConnectionReconnectRequired::class, ConnectionStatusChanged::class,
             MeetingArtifactsReady::class, SyncJobCompleted::class, SyncJobDeadLettered::class,
             SyncJobFailed::class, SyncJobResolved::class, WebhookTestReceived::class,
         ] as $other) {

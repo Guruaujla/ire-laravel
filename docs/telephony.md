@@ -447,6 +447,39 @@ A write is sent to the PBX at most once.
   doubt. Creating DIDs and IVRs (FusionPBX) or queues (PBXware) therefore
   also needs read permission on them.
 
+### Webhook when a write finishes
+
+Every write is a sync job, so a [webhook](webhooks.html#syncjob) that
+receives `sync_job.*` events is told when it ends. You can use this instead
+of polling a `202`:
+
+| Write outcome | Event | `data.sync_job` |
+| --- | --- | --- |
+| `completed` | `sync_job.completed` | `status: "completed"`, `last_error_code: null` |
+| `failed` | `sync_job.dead_lettered` | `status: "dead_lettered"`, `last_error_code` is the job's own error code (see below) |
+
+- The job id is the write's `job_id`. Read the result with
+  `GET /v1/telephony/operations/{job_id}?tenant_id=…`: the event carries no
+  `result` and no PBX ids (`external_object_id` is `null`).
+- `operation_key` names the PBX: `fusionpbx.extensions.create`,
+  `pbxware.dids.update`. `provider_key` is `fusionpbx` or `pbxware`, and
+  `object_type` is the object, such as `extension`. Use them to tell
+  telephony writes from your other jobs.
+- `last_error_code` is the sync job's raw code, not always the write's
+  public `error.code`. It is usually the same (`telephony.conflict`), but a
+  write that ran out of retries can carry an internal code such as
+  `ccdo.backpressure` or `operational.readback_pending`, which the operation
+  read reports as `telephony.outcome_unknown`. Read the operation for the
+  public `error` and its `may_have_been_sent` before you decide what to do.
+- The event is also sent for a write that already answered `200` inline.
+- `sync_job.failed` is never sent: a failed write is reported once, as
+  `sync_job.dead_lettered`.
+- Delivery is best effort. Keep polling the `polling_url` as the fallback
+  for a write you are waiting on.
+
+Checked on staging on 2026-12-21 against both PBXs: extension create,
+update, delete and a create of a number already taken each sent its event.
+
 ### PBX tenants
 
 - `pbx_tenants.update` and `pbx_tenants.delete` change a whole customer

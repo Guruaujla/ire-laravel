@@ -66,6 +66,14 @@ made; each reached production with the next release after it.
   them now work in production. See [Telephony API](telephony.html).
 - Telephony API: PBX writes reach the PBX about one second sooner.
 
+## 2026-12-21: documentation
+
+- Telephony writes: documented that every PBX write already sends
+  `sync_job.completed` or, when it fails, `sync_job.dead_lettered`, so a
+  webhook can replace polling a `202`. This has been the behaviour since PBX
+  writes reached production on 2026-12-14; nothing changed in the API. See
+  [Webhook when a write finishes](telephony.html#webhook-when-a-write-finishes).
+
 ## 2026-12-14: production release
 
 - Telephony API (PBX servers: FusionPBX and PBXware): single writes are live.

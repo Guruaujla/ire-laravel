@@ -15,6 +15,25 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-22: production release
+
+- Telephony API (PBX servers: FusionPBX and PBXware): three new lists.
+  `GET .../packages` (PBXware) returns the server's service packages, the
+  values a PBX tenant create or update takes as `package`.
+  `GET .../pbx-tenants/{pbx_tenant}/trunks` returns the trunks a PBX tenant can
+  use; on PBXware their `id` is a DID's `trunk_id`.
+  `GET .../pbx-tenants/{pbx_tenant}/greetings` (FusionPBX) returns the sound
+  files usable as a `greeting`. On PBXware, `packages` and `trunks` need the
+  connection's API key to be allowed on the server's master tenant. See
+  [Lists for writes](telephony.html#lists-for-writes).
+- Telephony API: ring group create and update take `greeting`, played before
+  the members ring, and ring group reads return it.
+- Webhooks: new event `connection.health_changed`, sent once when calls to a
+  connection's provider keep failing and the runtime pauses them (`failing`),
+  and once when a real call succeeds again (`recovered`), for every provider.
+  It is explicit-only: name it in the webhook's event list to receive it. See
+  [`connection.health_changed`](webhooks.html#connectionhealth_changed).
+
 ## 2026-12-21: production release
 
 - `GET /v1/providers`: each provider has a `logo_url`, an SVG logo served by
@@ -1019,3 +1038,7 @@ made; each reached production with the next release after it.
 - SDKs: the `access` option on `Connections::start()` (PHP, Laravel,
   TypeScript, Python) and `Telephony` clients in the TypeScript and Python
   SDKs come with the next SDK releases (merged, not yet published).
+- SDKs: `packages()` and the `trunks` and `greetings` lists in the `Telephony`
+  clients, the `connection.health_changed` constants and the Laravel event
+  `ConnectionHealthChanged` come with the next SDK releases (merged, not yet
+  published).

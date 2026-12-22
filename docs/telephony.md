@@ -473,8 +473,8 @@ A write is sent to the PBX at most once.
   `422 telephony.validation_failed` with the field in `fields`.
   `capabilities` states these rules in `field_rules`.
 - A DID's `trunk_id` is required on PBXware and not taken by FusionPBX.
-- A ring group's `greeting` plays before the members ring (not in production
-  yet). On PBXware it is `greeting-<name>` and the file must already exist on
+- A ring group's `greeting` plays before the members ring.
+  On PBXware it is `greeting-<name>` and the file must already exist on
   the PBX (otherwise `422 telephony.validation_failed` with
   `fields=greeting`); on FusionPBX it is a `file_name` from `greetings` or a
   sound path such as `ivr/ivr-welcome.wav`. Neither PBX can clear a greeting

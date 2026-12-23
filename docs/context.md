@@ -209,8 +209,9 @@ created. `observed_at` says when it was read there.
   whose documents are part of the amounts.
 - **`stale`** is `true` when a watched customer may have changed since
   `observed_at`. Show the summary as last known; an update is coming. It is
-  `false` when we know of no change. We learn of all changes within about two
-  hours on QuickBooks and four on Xero (see [watches](#watches)).
+  `false` when we know of no change. We learn of most changes within minutes,
+  and of all within about two hours on QuickBooks and four on Xero (see
+  [watches](#watches)).
 - **`sequence`** only grows for a connection. When two summaries arrive out of
   order, keep the one with the higher `sequence`; when they are equal, the one
   with the later `observed_at`.
@@ -247,9 +248,8 @@ other deletion that changes the customer's balance sends one within about a
 day. Other events normally
 arrive within a few minutes. When the accounting system does not tell us about
 the change itself, they arrive within about two hours on QuickBooks and four on
-Xero. In production, count on those longer times for now: not every change is
-told to us there yet. Until we read a change, a watched customer's summary can
-show the older figures with `stale` `false`.
+Xero; on Xero, count on that in production for now. Until we read a change, a
+watched customer's summary can show the older figures with `stale` `false`.
 
 ### Catch up after missed events
 

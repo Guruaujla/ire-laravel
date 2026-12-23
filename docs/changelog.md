@@ -24,8 +24,9 @@ made; each reached production with the next release after it.
   outage of your webhook.
 - [`context.record.created`](webhooks.html#contextrecordcreated): a customer was
   added in the accounting system.
-- For now, count on up to about two hours between the change and the event on
-  QuickBooks, and four on Xero.
+- On QuickBooks the event normally comes within a few minutes of the change, and
+  within about two hours at most. On Xero, count on up to about four hours for
+  now.
 - Xero connections: lookup and summary work as they do for QuickBooks. A
   first summary of a customer can take several seconds.
 - `GET /v1/context/connections/{connection_id}/capabilities` says what works on

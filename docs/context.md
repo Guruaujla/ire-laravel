@@ -241,8 +241,9 @@ the customer counts too. A deleted document sends an event when it was open or
 the latest in a summary you read, or changed, since you started the watch. Any
 other deletion that changes the customer's balance sends one within about a
 day. Other events normally
-arrive within a few minutes, and within about two hours when the accounting
-system does not tell us about the change itself. QuickBooks comes first, then Xero.
+arrive within a few minutes. When the accounting system does not tell us about
+the change itself, they arrive within about two hours on QuickBooks and four on
+Xero. QuickBooks comes first, then Xero.
 
 ### Catch up after missed events
 

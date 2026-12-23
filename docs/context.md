@@ -193,7 +193,10 @@ created. `observed_at` says when it was read there.
 ```
 
 - **Amounts** are decimal strings in `accounting.currency`. A negative
-  `balance` means the customer is in credit.
+  `balance` means the customer is in credit. When a customer has open documents
+  in several currencies (Xero), the totals and `accounting.currency` are
+  `null`; each open invoice carries its own currency.
+- **`url`** and **`online_url`** may be `null`. They are for Xero for now.
 - **`open_invoices`** lists up to 5, oldest due date first.
   `open_invoice_count` counts them all.
 - **`active`** is `false` when the customer was made inactive in the accounting

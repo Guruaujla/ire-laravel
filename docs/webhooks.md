@@ -161,7 +161,7 @@ receiver then answers `200` and fires `WebhookReceived`. From Laravel package
 | `meeting.artifacts_ready` | A meeting's recording or transcript links are ready (stage `available`), or its answer stopped changing (stage `final`). | **No: explicit-only** |
 | `accounting.mapping.ready` | Mappings that earlier writes were refused for (`accounting.mapping_missing`) were written: resend those writes once. | **No: explicit-only** |
 | `connection.health_changed` | Calls to a connection's provider keep failing and the runtime paused them (`failing`), or a real call succeeded again (`recovered`). Any provider, PBX included. | **No: explicit-only** |
-| `context.index.ready` | A connection's customer lookup index finished building: [`POST /v1/context/lookups`](#contextindexready) now answers for it. Not enabled yet. | **No: explicit-only** |
+| `context.index.ready` | A connection's customer lookup index finished building: [`POST /v1/context/lookups`](#contextindexready) now answers for it. Live for QuickBooks. | **No: explicit-only** |
 | `context.record.changed` | A customer your app [watches](context.md#watches) changed in the accounting system. Not enabled yet. | **No: explicit-only** |
 | `context.record.created` | A [customer was added](context.md#new-customers) in the accounting system. Not enabled yet. | **No: explicit-only** |
 | `webhook.test` | An owner sent a [test event](#send-a-test-event) to this one webhook. **Not subscribable**: not offered in the Console and refused at registration. | **No: never subscribed** |
@@ -595,7 +595,7 @@ or not for sales): fix the rate in Xero, then resend.
 
 ### `context.index.ready`
 
-**Not enabled yet.** The first `POST /v1/context/lookups` for a connection
+Live for QuickBooks. The first `POST /v1/context/lookups` for a connection
 starts building its customer index and answers `index_not_ready` until the
 build finishes. This event says the build finished: lookups for that
 connection now answer from the index (schema `ContextIndexReadyWebhookPayload`).

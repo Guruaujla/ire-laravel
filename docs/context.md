@@ -1,7 +1,9 @@
 # Context API
 
-> **Not enabled yet.** Until it is switched on, a lookup answers `unavailable`
-> with reason `not_enabled` and a summary answers `403 operation_not_enabled`. The [changelog](changelog.md) says when.
+> **Live in production for QuickBooks: [lookup](#lookup) and [summary](#summary).**
+> Not switched on in production yet: Xero connections (a lookup answers
+> `unavailable` with reason `not_enabled`, a summary `403 operation_not_enabled`),
+> watches, change events and the changes list. The [changelog](changelog.md) says when.
 
 The Context API answers "who is calling?" for a communication app. Give it a
 phone number or an email address and it tells you which customer that is in the

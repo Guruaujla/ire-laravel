@@ -12,9 +12,9 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 ## 1.20.0 (2026-12-22)
 
 - `IntegrationRuntime::context()` (customer lookup by phone or email) and the
-  `ContextIndexReady` event for `context.index.ready` (opt-in). In
-  production they are refused with `operation_not_enabled` until customer
-  lookup is switched on. Requires `ezee/integration-runtime-sdk` `^1.20.0`.
+  `ContextIndexReady` event for `context.index.ready` (opt-in). Live in
+  production since 2026-12-23 for QuickBooks connections, not yet for Xero.
+  Requires `ezee/integration-runtime-sdk` `^1.20.0`.
 - `docs/context.md`: the Context API guide.
 - `docs/telephony.md`: packages, trunks and greetings lists and the ring
   group `greeting`.

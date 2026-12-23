@@ -15,6 +15,18 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-23: customer lookup and summary switched on
+
+- [Context API](context.html), QuickBooks connections: find which customer a
+  phone number or email address belongs to (`POST /v1/context/lookups`), and
+  read that customer's balance, open invoices, last invoice and last payment.
+  The first lookup on a connection builds its index; list the
+  [`context.index.ready`](webhooks.html#contextindexready) event to hear when
+  it is done.
+- The `Context` client of the PHP SDK and Laravel package 1.20.0 works in
+  production for QuickBooks connections.
+- Xero connections are not switched on yet (under Coming next).
+
 ## 2026-12-22: PHP SDK and Laravel package 1.20.0
 
 - `Telephony::packages()` and the `trunks` and `greetings` lists.
@@ -24,8 +36,7 @@ made; each reached production with the next release after it.
 - `Connections::start()` takes `access: 'read'` for a read-only QuickBooks or
   Xero connection.
 - New `Context` client (Laravel `IntegrationRuntime::context()`). Customer
-  lookup and summary are not switched on in production yet (under Coming
-  next).
+  lookup and summary were switched on on 2026-12-23, for QuickBooks.
 - The Laravel package requires the SDK at `^1.20.0`.
 
 ## 2026-12-22: production release
@@ -1060,10 +1071,9 @@ made; each reached production with the next release after it.
   `access` option on `Connections.start()`, `Telephony` clients with
   `packages()` and the `trunks` and `greetings` lists, and the
   `connection.health_changed` constants.
-- [Context API](context.html): find which customer a phone number or email
-  address belongs to in the connected accounting system, and read their
-  balance and open invoices. The PHP SDK and Laravel package have a `Context`
-  client from 1.20.0, the TypeScript and Python SDKs get one, the developer
-  MCP server gets `list_context_operations`, `get_context_operation_example`
-  and `validate_context_request`, and the Console's Connections page shows
-  each connection's lookup index.
+- [Context API](context.html): customer lookup and summary for Xero
+  connections; [watches](context.html#watches) with the
+  `context.record.changed` event, the changes list, the
+  `context.record.created` event, and `GET .../capabilities`, which says what
+  works on a connection. The TypeScript and Python SDKs (merged, not yet
+  published) get a `Context` client.

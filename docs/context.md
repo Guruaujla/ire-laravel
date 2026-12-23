@@ -1,15 +1,14 @@
 # Context API
 
-> **Live in production for QuickBooks: [lookup](#lookup) and [summary](#summary).**
-> Not switched on in production yet: Xero connections (a lookup answers
-> `unavailable` with reason `not_enabled`, a summary `403 operation_not_enabled`),
-> watches, change events and the changes list. The [changelog](changelog.md) says when.
+> **Live in production for QuickBooks and Xero:** [lookup](#lookup),
+> [summary](#summary), [watches](#watches) with change events, the changes list and
+> [new customers](#new-customers).
 
 The Context API answers "who is calling?" for a communication app. Give it a
 phone number or an email address and it tells you which customer that is in the
 tenant's connected accounting system, then reads that customer's balance and
-open invoices. The code is the same for every accounting provider. QuickBooks
-comes first, then Xero.
+open invoices. The code is the same for every accounting provider: QuickBooks
+and Xero.
 
 It only reads. It never writes to the accounting system.
 
@@ -210,8 +209,8 @@ created. `observed_at` says when it was read there.
   whose documents are part of the amounts.
 - **`stale`** is `true` when a watched customer may have changed since
   `observed_at`. Show the summary as last known; an update is coming. It is
-  `false` when we know of no change. We learn of most changes within minutes,
-  and of all within about two hours.
+  `false` when we know of no change. We learn of all changes within about two
+  hours on QuickBooks and four on Xero (see [watches](#watches)).
 - **`sequence`** only grows for a connection. When two summaries arrive out of
   order, keep the one with the higher `sequence`; when they are equal, the one
   with the later `observed_at`.
@@ -248,7 +247,9 @@ other deletion that changes the customer's balance sends one within about a
 day. Other events normally
 arrive within a few minutes. When the accounting system does not tell us about
 the change itself, they arrive within about two hours on QuickBooks and four on
-Xero. QuickBooks comes first, then Xero.
+Xero. In production, count on those longer times for now: not every change is
+told to us there yet. Until we read a change, a watched customer's summary can
+show the older figures with `stale` `false`.
 
 ### Catch up after missed events
 
@@ -334,7 +335,8 @@ nothing more, so it is always safe to send a request again.
 
 ## SDK
 
-The PHP SDK and Laravel package have the `Context` client from 1.20.0. The
+The PHP SDK and Laravel package have the `Context` client from 1.20.0, and
+`watch()`, `changes()`, `capabilities()` and the two events from 1.21.0. The
 TypeScript and Python clients are not published yet.
 
 PHP (Laravel: `IntegrationRuntime::context()`):
@@ -422,13 +424,10 @@ When your app uses customer lookup on a QuickBooks or Xero connection, Integrati
 - **The index never holds phone numbers or email addresses.** It holds only a keyed hash (HMAC-SHA256) of each one. The key is random, belongs to that one connection, and is itself stored encrypted. Without the key, a hash cannot be turned back into the phone number or email, even by trying every possible number.
 - **Customer display names** are stored encrypted (AES-256-GCM), so a lookup can answer without calling QuickBooks or Xero.
 - **Summaries** your app reads (the customer's name, phone numbers, email addresses, balance, open invoices, last payment and last invoice) are kept encrypted (AES-256-GCM) for up to 15 minutes after they were read from QuickBooks or Xero, so repeat reads during a call answer at once. While your app keeps asking, a newly read summary replaces the older one. After that it is deleted.
+- **Summaries of watched customers** are stored encrypted (AES-256-GCM) while your app watches the customer.
 - Each record also keeps its QuickBooks or Xero id, whether it is active, its parent customer, and when it last changed in the accounting system.
 
 Every stored item is tied to your app, the customer (tenant) and the connection. Another app, another tenant, or another connection cannot read it, and an encrypted value cannot be opened under another company.
-
-**Coming next, not in place yet.** When watches are released:
-
-- **Summaries of watched customers** will be stored encrypted while your app watches the customer.
 
 ### When it is built and deleted
 

@@ -4,17 +4,21 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+## 1.21.0 (2026-12-23)
+
+The two events are live in production since 2026-12-23. Requires `ezee/integration-runtime-sdk` `^1.21.0`.
+
 - New `ContextRecordChanged` event for `context.record.changed` (opt-in): a
-  watched customer changed in the accounting system. Not in production yet.
+  watched customer changed in the accounting system.
 - New `ContextRecordCreated` event for `context.record.created` (opt-in): a
-  customer was added in the accounting system. Not in production yet.
+  customer was added in the accounting system.
 
 ## 1.20.0 (2026-12-22)
 
 - `IntegrationRuntime::context()` (customer lookup by phone or email) and the
   `ContextIndexReady` event for `context.index.ready` (opt-in). Live in
-  production since 2026-12-23 for QuickBooks connections, not yet for Xero.
-  Requires `ezee/integration-runtime-sdk` `^1.20.0`.
+  production since 2026-12-23. Requires `ezee/integration-runtime-sdk`
+  `^1.20.0`.
 - `docs/context.md`: the Context API guide.
 - `docs/telephony.md`: packages, trunks and greetings lists and the ring
   group `greeting`.

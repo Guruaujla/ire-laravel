@@ -173,8 +173,8 @@ SDK at `^1.16.0`, which adds `Email::connect()`, `waitFor()` and
 it requires the SDK at `^1.18.0`, which adds the `waiting` outbox state,
 `retryable()`, `resendWhen()` and `Accounting::waitingWrites()`. From 1.19.0
 it requires the SDK at `^1.19.0`, which adds `Telephony` for `telephony()`.
-From 1.20.0 it requires the SDK at `^1.20.0`, which adds `Context` for
-`context()`.
+From 1.21.0 it requires the SDK at `^1.21.0`, which adds watches to `context()`
+and the constants of the two `context.record.*` events.
 
 Each `SyncJob*` event has `tenantId`, `jobId`, `status`, `operationKey`,
 `externalObjectId`, `lastErrorCode`, `source` (`webhook` or `poll`) and `job`.

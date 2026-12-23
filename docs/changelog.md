@@ -15,6 +15,32 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-23: watches and change events, and Xero in the Context API
+
+- [Context API](context.html), QuickBooks and Xero connections: [watch](context.html#watches)
+  a customer and get [`context.record.changed`](webhooks.html#contextrecordchanged)
+  when the customer or one of its invoices, payments, credits or refunds
+  changes. `GET .../changes` lists what changed since a point, for after an
+  outage of your webhook.
+- [`context.record.created`](webhooks.html#contextrecordcreated): a customer was
+  added in the accounting system.
+- For now, count on up to about two hours between the change and the event on
+  QuickBooks, and four on Xero.
+- Xero connections: lookup and summary work as they do for QuickBooks. A
+  first summary of a customer can take several seconds.
+- `GET /v1/context/connections/{connection_id}/capabilities` says what works on
+  a connection.
+- Summaries of watched customers are stored encrypted while your app watches
+  the customer (see [What we store](context.html#what-we-store)).
+
+## 2026-12-23: PHP SDK and Laravel package 1.21.0
+
+- `Context::watch()`, `unwatch()`, `watches()`, `changes()` and
+  `capabilities()`.
+- `WebhookEvent::CONTEXT_RECORD_CHANGED` and `CONTEXT_RECORD_CREATED`; in
+  Laravel the `ContextRecordChanged` and `ContextRecordCreated` events.
+- The Laravel package requires the SDK at `^1.21.0`.
+
 ## 2026-12-23: customer lookup and summary switched on
 
 - [Context API](context.html), QuickBooks connections: find which customer a
@@ -25,7 +51,7 @@ made; each reached production with the next release after it.
   it is done.
 - The `Context` client of the PHP SDK and Laravel package 1.20.0 works in
   production for QuickBooks connections.
-- Xero connections are not switched on yet (under Coming next).
+- Xero connections followed later the same day.
 
 ## 2026-12-22: PHP SDK and Laravel package 1.20.0
 
@@ -36,7 +62,7 @@ made; each reached production with the next release after it.
 - `Connections::start()` takes `access: 'read'` for a read-only QuickBooks or
   Xero connection.
 - New `Context` client (Laravel `IntegrationRuntime::context()`). Customer
-  lookup and summary were switched on on 2026-12-23, for QuickBooks.
+  lookup and summary were switched on on 2026-12-23.
 - The Laravel package requires the SDK at `^1.20.0`.
 
 ## 2026-12-22: production release
@@ -1071,9 +1097,5 @@ made; each reached production with the next release after it.
   `access` option on `Connections.start()`, `Telephony` clients with
   `packages()` and the `trunks` and `greetings` lists, and the
   `connection.health_changed` constants.
-- [Context API](context.html): customer lookup and summary for Xero
-  connections; [watches](context.html#watches) with the
-  `context.record.changed` event, the changes list, the
-  `context.record.created` event, and `GET .../capabilities`, which says what
-  works on a connection. The TypeScript and Python SDKs (merged, not yet
+- [Context API](context.html): the TypeScript and Python SDKs (merged, not yet
   published) get a `Context` client.

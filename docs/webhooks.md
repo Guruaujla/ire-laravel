@@ -161,9 +161,9 @@ receiver then answers `200` and fires `WebhookReceived`. From Laravel package
 | `meeting.artifacts_ready` | A meeting's recording or transcript links are ready (stage `available`), or its answer stopped changing (stage `final`). | **No: explicit-only** |
 | `accounting.mapping.ready` | Mappings that earlier writes were refused for (`accounting.mapping_missing`) were written: resend those writes once. | **No: explicit-only** |
 | `connection.health_changed` | Calls to a connection's provider keep failing and the runtime paused them (`failing`), or a real call succeeded again (`recovered`). Any provider, PBX included. | **No: explicit-only** |
-| `context.index.ready` | A connection's customer lookup index finished building: [`POST /v1/context/lookups`](#contextindexready) now answers for it. Live for QuickBooks. | **No: explicit-only** |
-| `context.record.changed` | A customer your app [watches](context.md#watches) changed in the accounting system. Not enabled yet. | **No: explicit-only** |
-| `context.record.created` | A [customer was added](context.md#new-customers) in the accounting system. Not enabled yet. | **No: explicit-only** |
+| `context.index.ready` | A connection's customer lookup index finished building: [`POST /v1/context/lookups`](#contextindexready) now answers for it. | **No: explicit-only** |
+| `context.record.changed` | A customer your app [watches](context.md#watches) changed in the accounting system. | **No: explicit-only** |
+| `context.record.created` | A [customer was added](context.md#new-customers) in the accounting system. | **No: explicit-only** |
 | `webhook.test` | An owner sent a [test event](#send-a-test-event) to this one webhook. **Not subscribable**: not offered in the Console and refused at registration. | **No: never subscribed** |
 
 **Explicit-only.** `accounting.document.status_changed`, the three
@@ -642,7 +642,7 @@ connection now answer from the index (schema `ContextIndexReadyWebhookPayload`).
 
 ### `context.record.changed`
 
-**Not enabled yet.** A customer your app [watches](context.md#watches) changed
+A customer your app [watches](context.md#watches) changed
 in the accounting system: the customer record itself, or one of its invoices,
 payments, credits or refunds (schema `ContextRecordChangedWebhookPayload`).
 
@@ -697,7 +697,7 @@ payments, credits or refunds (schema `ContextRecordChangedWebhookPayload`).
 
 ### `context.record.created`
 
-**Not enabled yet.** A customer was added in the accounting system of a
+A customer was added in the accounting system of a
 connection you look customers up in (schema `ContextRecordCreatedWebhookPayload`).
 
 ```json

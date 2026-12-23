@@ -42,8 +42,9 @@ Owners add webhooks on the app page in the Console (**Webhooks**):
   [`meeting.artifacts_ready`](#meetingartifacts_ready) and the opt-in
   [`accounting.mapping.ready`](#accountingmappingready) and the opt-in
   [`connection.health_changed`](#connectionhealth_changed) and
-  [`context.index.ready`](#contextindexready) and
-  [`context.record.changed`](#contextrecordchanged) are offered but not
+  [`context.index.ready`](#contextindexready),
+  [`context.record.changed`](#contextrecordchanged) and
+  [`context.record.created`](#contextrecordcreated) are offered but not
   ticked. The reserved `sync_job.failed` is not offered.
 
 A webhook with **no filter** (every event type except the explicit-only ones,
@@ -52,7 +53,7 @@ registered without an event list through the Console's API, carried over by an
 import from the Sandbox, or set up by the runtime team. The Console shows its events as "All events except
 accounting.document.status_changed, connection.connected,
 connection.reconnect_required, connection.disconnected, meeting.artifacts_ready,
-accounting.mapping.ready, connection.health_changed, context.index.ready, context.record.changed".
+accounting.mapping.ready, connection.health_changed, context.index.ready, context.record.changed, context.record.created".
 
 An app can have up to 5 webhooks that are active or paused. The page shows the signing **secret** once, in
 the `.env` block (`INTEGRATION_RUNTIME_WEBHOOK_SECRET`). It is 32 random bytes
@@ -162,17 +163,18 @@ receiver then answers `200` and fires `WebhookReceived`. From Laravel package
 | `connection.health_changed` | Calls to a connection's provider keep failing and the runtime paused them (`failing`), or a real call succeeded again (`recovered`). Any provider, PBX included. | **No: explicit-only** |
 | `context.index.ready` | A connection's customer lookup index finished building: [`POST /v1/context/lookups`](#contextindexready) now answers for it. Not enabled yet. | **No: explicit-only** |
 | `context.record.changed` | A customer your app [watches](context.md#watches) changed in the accounting system. Not enabled yet. | **No: explicit-only** |
+| `context.record.created` | A [customer was added](context.md#new-customers) in the accounting system. Not enabled yet. | **No: explicit-only** |
 | `webhook.test` | An owner sent a [test event](#send-a-test-event) to this one webhook. **Not subscribable**: not offered in the Console and refused at registration. | **No: never subscribed** |
 
 **Explicit-only.** `accounting.document.status_changed`, the three
 `connection.*` status events, `connection.health_changed`,
-`meeting.artifacts_ready`, `accounting.mapping.ready`, `context.index.ready`
-and `context.record.changed` are sent only to webhooks whose event list names them. A
+`meeting.artifacts_ready`, `accounting.mapping.ready`, `context.index.ready`,
+`context.record.changed` and `context.record.created` are sent only to webhooks whose event list names them. A
 webhook with no filter never receives them, so adding them did not change what
 existing receivers get. The Console ticks `accounting.document.status_changed`
 by default for a new webhook; the `connection.*` events,
-`meeting.artifacts_ready`, `accounting.mapping.ready`, `context.index.ready`
-and `context.record.changed` are opt-in.
+`meeting.artifacts_ready`, `accounting.mapping.ready`, `context.index.ready`,
+`context.record.changed` and `context.record.created` are opt-in.
 
 A webhook with no filter receives every other event type, and may receive event
 types added in a later release. Verify the signature, then answer `2xx` and
@@ -628,6 +630,10 @@ connection now answer from the index (schema `ContextIndexReadyWebhookPayload`).
 
 - **One per build.** A rebuild (after a company switch, for example) sends a
   new event with a new `event_id`.
+- **Also for many new customers.** If your webhook lists
+  [`context.record.created`](#contextrecordcreated) too, more than 100 customers
+  added at once send this event, with a new `event_id` and an unchanged
+  `built_at`. Look your unmatched contacts up again.
 - **No customer data.** The event carries counts only; look up with
   `POST /v1/context/lookups`.
 - **Current company only.** An event queued before the connection moved to
@@ -688,6 +694,44 @@ payments, credits or refunds (schema `ContextRecordChangedWebhookPayload`).
 - **Current company only.** An event queued before the connection was
   disconnected or moved to another company is not sent (its delivery is
   skipped with `context_record_changed_stale`).
+
+### `context.record.created`
+
+**Not enabled yet.** A customer was added in the accounting system of a
+connection you look customers up in (schema `ContextRecordCreatedWebhookPayload`).
+
+```json
+{
+  "schema_version": 1,
+  "delivery_id": "0190d3e1-7c10-7a00-9c40-2f3e4a5b6c7e",
+  "event_id": "conn_example_1:context.record.created:9341458526548316:customer:901",
+  "event_type": "context.record.created",
+  "occurred_at": "2026-12-22T10:15:02.118Z",
+  "app_id": "app_example",
+  "tenant_id": "tnt_example_1",
+  "data": {
+    "connection_id": "conn_example_1",
+    "provider_key": "quickbooks",
+    "provider_account_id": "9341458526548316",
+    "category": "accounting",
+    "record_type": "customer",
+    "provider_ref": "901"
+  }
+}
+```
+
+- **Look your unmatched contacts up again.** The event carries no customer data
+  and does not say which phone number or email the customer has. It is also
+  sent for a new sub-customer.
+- **List `context.index.ready` too.** More than 100 new customers at once (an
+  import) are announced with one [`context.index.ready`](#contextindexready)
+  instead. A customer added while the index is being built is covered by that
+  build's event.
+- **You need no watch**, only a lookup on the connection in the last 30 days.
+- **One event per customer.** Deliveries can repeat: the `event_id` is the same.
+- **Current company only.** An event queued before the connection was
+  disconnected or moved to another company is not sent (its delivery is
+  skipped with `context_record_created_stale`).
 
 ## Reconnect a customer
 
@@ -994,4 +1038,5 @@ The **Webhooks** page shows these on a delivery that did not succeed:
 | `connection_health_stale` | The connection was disconnected, deleted, reconnected or changed status after the health change, so the health event was not sent. | No (skipped) |
 | `context_index_ready_stale` | The connection was disconnected, or moved to another provider company, before sending, so the index-ready event was not sent. | No (skipped) |
 | `context_record_changed_stale` | The connection was disconnected, or moved to another provider company, before sending, so the change event was not sent. | No (skipped) |
+| `context_record_created_stale` | The connection was disconnected, or moved to another provider company, before sending, so the new-customer event was not sent. | No (skipped) |
 | `secret_decrypt_failed` | The runtime could not use the webhook's secret. Contact support. | No |

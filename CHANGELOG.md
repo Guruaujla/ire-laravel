@@ -6,6 +6,8 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 - New `ContextRecordChanged` event for `context.record.changed` (opt-in): a
   watched customer changed in the accounting system. Not in production yet.
+- New `ContextRecordCreated` event for `context.record.created` (opt-in): a
+  customer was added in the accounting system. Not in production yet.
 
 ## 1.20.0 (2026-12-22)
 

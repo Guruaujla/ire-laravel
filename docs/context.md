@@ -244,12 +244,74 @@ day. Other events normally
 arrive within a few minutes, and within about two hours when the accounting
 system does not tell us about the change itself. QuickBooks comes first, then Xero.
 
+### Catch up after missed events
+
+`GET /v1/context/connections/{connection_id}/changes?tenant_id=...&since=...`
+lists the watched customers that changed since a point, each once with its last
+change. Use it when your webhook was down.
+
+```json
+{
+  "connection_id": "conn_example_1",
+  "category": "accounting",
+  "changes": [
+    {
+      "record_type": "customer",
+      "provider_ref": "58",
+      "sequence": 1766300000001,
+      "change": "updated",
+      "merged_into": null,
+      "changed_at": "2026-12-22T10:15:02.118Z"
+    }
+  ],
+  "next_since": "1766300000001",
+  "has_more": false
+}
+```
+
+- **`since`** is the last `next_since` you stored. The first time, send a UTC
+  time before you went away, such as `2026-12-22T10:00:00Z`, or the `sequence`
+  a watch started with. Do not send the `sequence` of the last event you
+  handled: an earlier event of another customer may be the one you missed.
+- **`next_since`** is what you send the next time. While `has_more` is `true`,
+  read again with it at once. A page holds 100 changes, up to 500 with `limit`.
+- **Customers that were merged, deactivated or deleted** stay listed for 30
+  days. If you were away longer, compare your list with
+  [`GET .../watches`](#watches).
+- A watch started after `since` is listed as `updated`.
+
+## New customers
+
+When a customer is added in the accounting system, we send
+[`context.record.created`](webhooks.md#contextrecordcreated). A phone number or
+email address that matched nobody may match now, so look it up again. You need
+no watch, only a lookup on the connection in the last 30 days.
+
+## What works on a connection
+
+`GET /v1/context/connections/{connection_id}/capabilities?tenant_id=...` says
+what you can use on a connection now. It makes no call to the accounting system.
+
+- **`lookup.by_phone`**, **`lookup.by_email`**, **`summary`** and
+  **`change_events`** each have `available`, and a `reason` when it is `false`:
+  `not_supported` (the provider cannot), `not_enabled` (switched off),
+  `not_connected`, `reconnect_required` or `index_too_large`. Treat a reason you
+  do not know as not available.
+- **`summary.fields`** names each field of the summary's `accounting` block, and
+  `url`. `false` means the provider never fills it, so hide it.
+- **`change_events.usual_delay_seconds`** is how long an event usually takes
+  when the accounting system tells us about the change, and
+  `max_delay_seconds` how long it takes when it does not.
+- **`index`** has the `status` (`none` until the first lookup), the number of
+  customers, of phone numbers and emails it can match, and of phone numbers it
+  cannot match because they are not valid.
+
 ## Errors
 
 | Error | What to do |
 | --- | --- |
 | `400 request.validation_failed` | Fix the request: a field is missing, unknown or out of range (more than 10 phone numbers, a `default_region` that is not two capital letters). |
-| `400 context.invalid_input` | Fix the request: a lookup with no phone or email, or a `default_region` that is not a known country. |
+| `400 context.invalid_input` | Fix the request: a lookup with no phone or email, a `default_region` that is not a known country, or a `since` that is no `sequence` or UTC time. |
 | `403 operation_not_enabled`, `403 tenant_operation_not_enabled` | Summaries, or watches, are switched off. Show the match without a summary; try the watch again later. |
 | `404 context.connection_not_found` | Use the `connection_id` of a lookup result of the same tenant. |
 | `404 context.record_not_found` | The customer is no longer there (merged into another, for example). Look the phone number or email address up again. |
@@ -337,6 +399,15 @@ public function handle(ContextRecordChanged $event): void
 - PHP: `$context->watches($tenantId, $connectionId, cursor: $next)`
 - TypeScript: `context.watches(tenantId, connectionId, { cursor: next })`
 - Python: `context.watches(tenant_id, connection_id, cursor=next)`
+
+`changes()` takes the last `next_since` you stored, or a date:
+
+- PHP: `$context->changes($tenantId, $connectionId, $since)`
+- TypeScript: `context.changes(tenantId, connectionId, since)`
+- Python: `context.changes(tenant_id, connection_id, since)`
+
+`capabilities()` takes the tenant and the connection in all three. In Laravel,
+listen for `ContextRecordCreated` to hear of new customers.
 
 ## What we store
 

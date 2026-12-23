@@ -12,6 +12,7 @@ use Ezee\IntegrationRuntime\Laravel\Events\ConnectionReconnectRequired;
 use Ezee\IntegrationRuntime\Laravel\Events\ConnectionStatusChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\ContextIndexReady;
 use Ezee\IntegrationRuntime\Laravel\Events\ContextRecordChanged;
+use Ezee\IntegrationRuntime\Laravel\Events\ContextRecordCreated;
 use Ezee\IntegrationRuntime\Laravel\Events\MeetingArtifactsReady;
 use Ezee\IntegrationRuntime\Laravel\Events\SyncJobCompleted;
 use Ezee\IntegrationRuntime\Laravel\Events\SyncJobDeadLettered;
@@ -381,6 +382,50 @@ final class WebhookTest extends TestCase
         foreach ([
             AccountingDocumentStatusChanged::class, AccountingMappingReady::class,
             ContextIndexReady::class, ConnectionHealthChanged::class, ConnectionReconnectRequired::class, ConnectionStatusChanged::class,
+            MeetingArtifactsReady::class, SyncJobCompleted::class, SyncJobDeadLettered::class,
+            SyncJobFailed::class, SyncJobResolved::class, WebhookTestReceived::class,
+        ] as $other) {
+            Event::assertNotDispatched($other);
+        }
+    }
+
+    public function test_context_record_created_fires_its_event_once(): void
+    {
+        $this->fakeRuntime(); // any runtime call would fail the test
+        Event::fake();
+        $body = json_encode([
+            'schema_version' => 1,
+            'delivery_id' => 'dlv_context',
+            'event_id' => 'conn_1:context.record.created:9341458526548316:customer:901',
+            'event_type' => 'context.record.created',
+            'occurred_at' => '2026-12-21T10:15:03.000Z',
+            'app_id' => 'app_erp',
+            'tenant_id' => 'tnt_1',
+            'data' => [
+                'connection_id' => 'conn_1',
+                'provider_key' => 'quickbooks',
+                'provider_account_id' => '9341458526548316',
+                'category' => 'accounting',
+                'record_type' => 'customer',
+                'provider_ref' => '901',
+            ],
+        ], JSON_THROW_ON_ERROR);
+        $this->deliver($body)->assertOk();
+        $this->deliver($body)->assertOk(); // redelivery, same delivery_id
+
+        Event::assertDispatchedTimes(WebhookReceived::class, 1);
+        Event::assertDispatchedTimes(ContextRecordCreated::class, 1);
+        Event::assertDispatched(ContextRecordCreated::class, fn(ContextRecordCreated $e) => $e->tenantId === 'tnt_1'
+            && $e->connectionId === 'conn_1'
+            && $e->providerKey === 'quickbooks'
+            && $e->providerAccountId === '9341458526548316'
+            && $e->category === 'accounting'
+            && $e->recordType === 'customer'
+            && $e->providerRef === '901'
+            && $e->event->deliveryId === 'dlv_context');
+        foreach ([
+            AccountingDocumentStatusChanged::class, AccountingMappingReady::class,
+            ContextIndexReady::class, ContextRecordChanged::class, ConnectionHealthChanged::class, ConnectionReconnectRequired::class, ConnectionStatusChanged::class,
             MeetingArtifactsReady::class, SyncJobCompleted::class, SyncJobDeadLettered::class,
             SyncJobFailed::class, SyncJobResolved::class, WebhookTestReceived::class,
         ] as $other) {

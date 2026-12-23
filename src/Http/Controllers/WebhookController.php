@@ -15,6 +15,7 @@ use Ezee\IntegrationRuntime\Laravel\Events\ConnectionStatusChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\MeetingArtifactsReady;
 use Ezee\IntegrationRuntime\Laravel\Events\ContextIndexReady;
 use Ezee\IntegrationRuntime\Laravel\Events\ContextRecordChanged;
+use Ezee\IntegrationRuntime\Laravel\Events\ContextRecordCreated;
 use Ezee\IntegrationRuntime\Laravel\Events\Factory;
 use Ezee\IntegrationRuntime\Laravel\Events\WebhookReceived;
 use Ezee\IntegrationRuntime\Laravel\Events\WebhookTestReceived;
@@ -105,6 +106,9 @@ final class WebhookController
             }
             if ($event->eventType === 'context.record.changed') {
                 $events->dispatch(ContextRecordChanged::fromWebhook($event));
+            }
+            if ($event->eventType === 'context.record.created') {
+                $events->dispatch(ContextRecordCreated::fromWebhook($event));
             }
             if ($event->eventType === 'webhook.test') {
                 $data = $event->payload['data'] ?? null;

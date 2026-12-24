@@ -2,15 +2,16 @@
 
 The provider-neutral Meetings API creates a video meeting on a tenant's
 meeting connection and gives you its join link. Your code is the same for
-every provider: Google Meet first, then Microsoft Teams and Zoom. Any app can
-use any meeting provider that is enabled for it; nothing is tied to one
-product.
+every provider. Google Meet works today; Microsoft Teams and Zoom are not
+available yet. Any app can use any meeting provider that is enabled for it;
+nothing is tied to one product.
 
 Requests carry your own meeting id (`external_ref`) and provider-neutral
 details. They never carry provider ids.
 
-> Google Meet and Microsoft Teams are available. A provider's operations are switched on
-> after its staging run; until then `POST /v1/meetings/operations` answers
+> Google Meet is available. Microsoft Teams is not available yet: it cannot be
+> connected. A provider's operations are switched on after its staging run;
+> until then `POST /v1/meetings/operations` answers
 > `403 meetings.operation_disabled`. `GET /v1/meetings/providers` lists the
 > operations switched on (`operations_enabled`), and a provider is `enabled`
 > only once `meeting.create` is: show the connect button only then.
@@ -447,6 +448,8 @@ through the API when it is over.
   `active`; end it again with a new key).
 
 ## Microsoft Teams
+
+Not available yet. This is how it will work once it is.
 
 | Capability | Value |
 |---|---|

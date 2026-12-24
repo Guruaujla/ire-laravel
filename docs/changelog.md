@@ -1132,6 +1132,10 @@ made; each reached production with the next release after it.
 - [Meetings API](meetings.html#help-text-for-your-customers): a Microsoft Teams
   connect that needs an administrator's approval ends with `reason`
   `admin_consent_required` instead of `access_denied` or `provider_error`.
+- `POST /v1/mappings/{sync_profile_id}/dry-run` goes away and will answer
+  `404 request.route_not_found`. It never had a successful answer: sync
+  profiles are never created, so it could only answer
+  `404 sync_profile.not_found`.
 - SDKs: the TypeScript and Python SDKs (merged, not yet published) gained the
   same `waiting` outbox state, `outboxNextAttemptAt()` (Python
   `outbox_next_attempt_at()`), `retryable()` / `resendWhen()` (Python

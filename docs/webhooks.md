@@ -242,7 +242,7 @@ bytes.
 | `provider_key` | string | For example `quickbooks`. |
 | `external_object_id` | string or null | The provider's id, when the job linked one. Often null: read ids from the job's `result`. |
 | `attempt_count` | integer | Job attempts, not webhook attempts. |
-| `last_error_code` | string or null | The job's error code. No free-text error message is ever sent. |
+| `last_error_code` | string or null | The job's error code (see [below](#error-code-of-a-finished-job)). No free-text error message is ever sent. |
 | `created_at` | ISO-8601 UTC | When the job was created. |
 | `completed_at` | ISO-8601 UTC or null | When the job reached its terminal state. |
 
@@ -251,6 +251,24 @@ after a stop sends a new event, with a new `event_id`, for each run. For
 information only, today's ids look like `<job_id>:<event_type>` for the first run
 and end in `:run<n>` for a later run; `event_id` stays opaque, so never parse it
 or build one, and read `data.sync_job.id` for the job.
+
+#### Error code of a finished job
+
+`last_error_code` is the code the runtime stored for the job. The accounting,
+calendar, context, email, meetings and telephony codes that only a finished job
+carries are listed with their cause, what to do and a `decision` in the API
+reference ("Errors of a finished job") and, machine-readable, in the OpenAPI
+file's `x-ir-job-error-codes`.
+
+A family's own API can answer with another code for the same failure. For
+example, a calendar write stored as `calendar.account_mismatch` reads as
+`calendar.connection_not_active` from the calendar API. The list names both.
+When you handle the webhook of a family write, read the write from that family's
+API and act on its `error.code`.
+
+A code you do not know means stop: the write may have been applied. Do not send
+it again under a new key; read the operation first, or ask support with the job
+id.
 
 ### `quickbooks.transaction.status_changed`
 

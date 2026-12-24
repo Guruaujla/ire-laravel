@@ -1079,6 +1079,16 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- Error codes: refusals with a `telephony.*` code, and the calendar codes that
+  had none, carry `decision` and `retryable` like the other APIs. The next SDK
+  release knows them too. `409 telephony.connection_not_active` is now marked
+  as not worth resending until the connection is reconnected.
+- Error codes: the API reference lists every email code, `410
+  accounting.document_deleted` and the `quickbooks.status.*` and
+  `quickbooks.recovery.*` codes. A new list, `x-ir-job-error-codes`, covers
+  the codes a finished job ends with. No code changed.
+- API reference: seven operations now declare the `429` they could already
+  answer.
 - [Email API](email.html#send-email-from-outlook): people on Microsoft 365
   connect their Outlook mailbox (`provider_key` `microsoft-mail`) and send
   with the same code as Gmail. `GET /v1/email/providers` gains

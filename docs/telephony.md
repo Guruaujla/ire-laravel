@@ -527,7 +527,9 @@ sends nothing, even when it is down.
 ## Errors
 
 Switch on `code`, never on the title. Every answer carries a `request_id`;
-give it to support when you escalate.
+give it to support when you escalate. A refusal with a `telephony.*` code also
+carries `decision` (what to do) and `retryable` (`true` when the same request can
+succeed later).
 
 Connecting (`POST /v1/connections/credentials` and the hosted form):
 

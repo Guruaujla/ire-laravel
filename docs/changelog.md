@@ -1079,6 +1079,9 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [PBX API](telephony.html): a change whose caller hangs up just after the
+  change was accepted will still run at once. Today it can wait up to about
+  two minutes first. It is sent once either way.
 - [Meetings API](meetings.html): a repeated `idempotency_key` whose job was
   already stored will answer that job, even when the connection has become
   read-only since. Today it can, rarely, be refused with

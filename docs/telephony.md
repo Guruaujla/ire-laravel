@@ -430,6 +430,11 @@ A write is sent to the PBX at most once.
 - The same `Idempotency-Key` with the same request answers the same write
   (`idempotent_replay: true`), finished or not. The same key with a different
   request is `409 telephony.idempotency_conflict`.
+- If your own call ends without an answer (a timeout, a dropped connection),
+  send the same request again with the same key. It finds the write or starts
+  it, and never sends it twice. A write can take up to about 3 minutes to
+  start, and longer while the PBX is busy. While the answer is `202`, keep
+  polling: the write is not lost, and a new key could change the PBX twice.
 - Every `failed` outcome carries `error.may_have_been_sent`:
   - `true`: the write may have reached the PBX (for example
     `telephony.outcome_unknown`, the PBX's answer was lost). Send the same

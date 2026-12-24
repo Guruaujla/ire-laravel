@@ -260,6 +260,8 @@ Python).
   `completed`, `failed` or `expired`. A session that is still `pending` past
   `expires_at` reads `expired`: start a new one.
 - `reason`: for `failed`, the same value the URL carried; `null` otherwise.
+  (A late return carries `session_expired` on the URL and reads `expired`
+  here; `callback_in_progress` reads `pending`.)
 - `connection_id`: on `completed`, the person's connection. On `failed` with
   `grant_already_exists`, the tenant's existing connection for that mailbox
   (see [Team inboxes](#team-inboxes)). `null` otherwise.
@@ -280,6 +282,7 @@ Failure reasons for a mailbox connect, and what to tell the person:
 | `grant_already_exists` | That mailbox is already connected in this tenant by someone else. With `connection_id`, use that connection (see [Team inboxes](#team-inboxes)). Without it, the mailbox belongs to another person here | "This mailbox is already connected." |
 | `refresh_token_required` | Google did not give a lasting sign-in | "Remove the app under your Google account's third-party access, then connect again." |
 | `callback_in_progress` | The same consent is still finishing (for example a second tab). The session read stays `pending` | Wait a moment, then read the session again |
+| `session_expired` | They came back after the connect link had expired. The session read says `expired` with no `reason` | "That took too long. Connect again." |
 | `account_unverified` | Outlook: the account has no mailbox address, or Microsoft named another account | "Sign in with the work account that has your mailbox." |
 | `verification_unavailable` | Outlook: Microsoft did not answer when the mailbox was checked | "Something went wrong while connecting. Try again in a few minutes." |
 | `tenant_inactive`, `connection_changed`, `provider_error` | Something went wrong while connecting | "Something went wrong while connecting. Try again in a few minutes." |

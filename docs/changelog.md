@@ -1095,6 +1095,22 @@ made; each reached production with the next release after it.
   the codes a finished job ends with. No code changed.
 - API reference: seven operations now declare the `429` they could already
   answer.
+- [Developer MCP](mcp.html#write-tools): the tools that give someone access
+  (`create_key`, `add_member`, `add_webhook`, `update_return_urls`,
+  `import_app`) are marked for the agent to ask you first and need
+  `developer_confirmed: true`; without it they answer
+  `developer_mcp.confirmation_required`. This guards against accidents.
+- Developer MCP: an agent can no longer add an app owner
+  (`developer_mcp.owner_role_not_allowed`). Add owners in the Console.
+- Developer MCP: sign-in accepts only each client's own return address, not
+  any address on its site. `get_telephony_capabilities` checks a PBX
+  connection at most once in 60 seconds.
+- Connect flow: a person who reloads the return page or comes back late is
+  sent to your `return_url` with the outcome (`already_connected`, or `failed`
+  with the original reason, `session_expired` or `callback_in_progress`)
+  instead of seeing an error page.
+- Service keys: a key created to replace another keeps the old key's IP
+  ranges unless you send new ones.
 - [Email API](email.html#send-email-from-outlook): people on Microsoft 365
   connect their Outlook mailbox (`provider_key` `microsoft-mail`) and send
   with the same code as Gmail, with messages up to 35 MB. `GET /v1/email/providers` gains

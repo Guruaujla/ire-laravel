@@ -481,6 +481,8 @@ When a connect fails, the browser returns to your `return_url` with
 | `refresh_token_required` | "The connection could not be kept signed in. Remove the app under your Google account's third-party access, then connect again." |
 | `principal_mismatch` | "We could not confirm which account signed in. Connect again with the account you want to use." |
 | `account_changed` | "You signed in with a different account than the one connected before. Reconnect with the original account, or disconnect first to switch accounts (meetings made by the old account can no longer be changed here)." |
+| `session_expired` | "That took too long. Connect again." |
+| `callback_in_progress` | "Still finishing. Wait a moment." Then read the session again. |
 | `tenant_inactive`, `connection_changed`, `provider_error` | "Something went wrong while connecting. Try again in a few minutes." |
 
 After connecting:

@@ -227,7 +227,10 @@ says what this server and API key can do:
 - The answer reads the stored probe of the current key. `refresh=true` (or
   no stored probe yet) probes the server first. A failed probe keeps the last
   stored one and adds a warning in `meta.warnings`; an operation the probe
-  could not test is listed in a warning starting `unverified:`.
+  could not test is listed in a warning starting `unverified:`. For an agent on
+  the [developer MCP](mcp.html#read-tools), the PBX is checked at most once in
+  60 seconds per connection, failed checks included; other calls answer from
+  the stored check with a warning starting `refresh_skipped:`.
 
 ## Reads
 

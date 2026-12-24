@@ -331,6 +331,32 @@ key) finds and links the event the earlier attempt made.
 One write per event runs at a time; another write meanwhile is
 `409 calendar.event_busy` (`written_event.write_in_progress` is `true`).
 
+### Webhook when a write finishes
+
+Every write is a sync job, so a [webhook](webhooks.html#syncjob) that receives
+`sync_job.*` events is told when it ends:
+
+| Write outcome | Event | `data.sync_job` |
+| --- | --- | --- |
+| `completed` | `sync_job.completed` | `status: "completed"`, `last_error_code: null` |
+| `dead_lettered` | `sync_job.dead_lettered` | `status: "dead_lettered"`, `last_error_code` is the job's own error code (see below) |
+
+- The job id is the write's `job_id`. Read the result with
+  `GET /v1/calendar/operations/{job_id}?tenant_id=…`: the webhook carries no
+  calendar event and `external_object_id` is `null`.
+- `operation_key` names the provider and the write: `google-calendar.event.create`,
+  `google-calendar.event.update` or `google-calendar.event.delete`.
+  `object_type` is `calendar_event`.
+- `last_error_code` is the sync job's raw code, not always the write's public
+  `error.code`. For example, `calendar.provider_refused` is reported by the
+  operation read as `calendar.provider_error`. Read the operation before you
+  decide what to do.
+- The event is also sent for a write that already answered `200` inline.
+- `sync_job.failed` is never sent: a failed write is reported once, as
+  `sync_job.dead_lettered`.
+- Delivery is best effort. Keep polling the `polling_url` as the fallback for a
+  write you are waiting on.
+
 ## Read a written event
 
 ```http

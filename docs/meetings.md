@@ -86,7 +86,7 @@ invited people) or `restricted` (only invited people); the provider's default
 when absent.
 
 The answer is the operation status. `200` means it already finished
-(`status: "completed"` with `meeting`, or `failed` with `error`); `202` means
+(`status: "completed"` with `meeting`, or `dead_lettered` with `error`); `202` means
 it is still running: poll `GET /v1/meetings/operations/{job_id}?tenant_id=…`
 (the `polling_url`).
 
@@ -224,6 +224,33 @@ locked the link. When it did not (Google Meet on an account that cannot
 restrict access), `warnings` lists `link_still_open`: the link still works for
 its previous audience, so tell your user. A Google Meet space that no longer
 exists at Google is treated as ended.
+
+### Webhook when a write finishes
+
+Every write is a sync job, so a [webhook](webhooks.html#syncjob) that receives
+`sync_job.*` events is told when it ends:
+
+| Write outcome | Event | `data.sync_job` |
+| --- | --- | --- |
+| `completed` | `sync_job.completed` | `status: "completed"`, `last_error_code: null` |
+| `dead_lettered` | `sync_job.dead_lettered` | `status: "dead_lettered"`, `last_error_code` is the job's own error code (see below) |
+
+- The job id is the write's `job_id`. Read the result with
+  `GET /v1/meetings/operations/{job_id}?tenant_id=…`: the event carries no
+  meeting and `external_object_id` is `null`.
+- `operation_key` names the provider and the write: `google-meet.meeting.create`,
+  `google-meet.meeting.update` or `google-meet.meeting.end`; Teams keys start
+  with `microsoft-teams.` instead.
+  `object_type` is `meeting`.
+- `last_error_code` is the sync job's raw code, not always the write's public
+  `error.code`. For example, `operational.write_uncertain` is reported by
+  the operation read as `meetings.write_uncertain`. Read the operation before you
+  decide what to do.
+- The event is also sent for a write that already answered `200` inline.
+- `sync_job.failed` is never sent: a failed write is reported once, as
+  `sync_job.dead_lettered`.
+- Delivery is best effort. Keep polling the `polling_url` as the fallback for a
+  write you are waiting on.
 
 ## Read a meeting
 

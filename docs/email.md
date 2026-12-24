@@ -592,8 +592,34 @@ only once (retry the latest attempt if that one also fails).
 
 ## Webhooks
 
-Send results are poll only: there is no webhook when a send finishes. Poll
-`polling_url` (SDK `waitFor()`) or read `sent()`.
+### Webhook when a write finishes
+
+Every send is a sync job, so a [webhook](webhooks.html#syncjob) that receives
+`sync_job.*` events is told when it ends:
+
+| `message.status` | Event | `data.sync_job` |
+| --- | --- | --- |
+| `submitted` | `sync_job.completed` | `status: "completed"`, `last_error_code: null` |
+| usually `failed` or `send_uncertain` | `sync_job.dead_lettered` | `status: "dead_lettered"`, `last_error_code` is the job's own error code (see below) |
+
+- The job id is the send's `job_id`. Read the result with
+  `GET /v1/email/operations/{job_id}?tenant_id=…`: the event carries no
+  message and `external_object_id` is `null`.
+- `operation_key` names the provider: `google-mail.message.send` or
+  `microsoft-mail.message.send`. `object_type` is `email_message`.
+- `last_error_code` is the sync job's raw code, not always the send's public
+  `error.code`. For example, `ccdo.backpressure` is reported by the
+  operation read as `email.provider_rate_limited`.
+- Always read the message before you decide whether to send again. In rare
+  cases a message whose job ended `dead_lettered` was sent and reads
+  `submitted`, and one whose job ended `completed` reads `send_uncertain`.
+- The event is also sent for a send that already answered `200` inline.
+- `sync_job.failed` is never sent: a failed send is reported once, as
+  `sync_job.dead_lettered`.
+- Delivery is best effort. Keep polling `polling_url` (SDK `waitFor()`), or
+  read `sent()`, as the fallback for a send you are waiting on.
+
+### Mailbox connection events
 
 The [connection events](webhooks.html#connection) cover mailboxes too:
 `connection.reconnect_required` (the mailbox's sign-in stopped working: ask

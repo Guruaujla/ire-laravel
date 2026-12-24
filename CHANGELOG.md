@@ -4,6 +4,8 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+- `MeetingArtifactsReady`: `$stage` can be `updated`, a new file after `final`.
+  Older versions dispatch it too. Not in production yet.
 - `docs/email.md`: connecting Outlook mailboxes (Microsoft 365). Not in
   production yet.
 

@@ -158,7 +158,7 @@ receiver then answers `200` and fires `WebhookReceived`. From Laravel package
 | `connection.connected` | A connection became connected: the first connect, a reconnect, or a recovery. | **No: explicit-only** |
 | `connection.reconnect_required` | A connection's provider authorization stopped working. The customer must [reconnect](#reconnect-a-customer). | **No: explicit-only** |
 | `connection.disconnected` | A connection that had been connected was disconnected. | **No: explicit-only** |
-| `meeting.artifacts_ready` | A meeting's recording or transcript links are ready (stage `available`), or its answer stopped changing (stage `final`). | **No: explicit-only** |
+| `meeting.artifacts_ready` | A meeting's recording or transcript links are ready (stage `available`), its answer is final (stage `final`), or a new file appeared after that (stage `updated`). | **No: explicit-only** |
 | `accounting.mapping.ready` | Mappings that earlier writes were refused for (`accounting.mapping_missing`) were written: resend those writes once. | **No: explicit-only** |
 | `connection.health_changed` | Calls to a connection's provider keep failing and the runtime paused them (`failing`), or a real call succeeded again (`recovered`). Any provider, PBX included. | **No: explicit-only** |
 | `context.index.ready` | A connection's customer lookup index finished building: [`POST /v1/context/lookups`](#contextindexready) now answers for it. | **No: explicit-only** |
@@ -468,11 +468,14 @@ PBXware). Schema `ConnectionHealthWebhookPayload`:
 ### `meeting.artifacts_ready`
 
 A meeting's recording and transcript links (schema
-`MeetingArtifactsWebhookPayload`). At most two per meeting: stage `available`
-when a recording or transcript is first ready and more may still follow, and
-stage `final` when the answer stops changing. A meeting already final when it
-is first checked gets only `final`. The event id is
-`<meeting_ref>:artifacts:<stage>`; dedupe on `delivery_id` as usual.
+`MeetingArtifactsWebhookPayload`). Stage `available`, at most once, when a
+recording or transcript is first ready and more may still follow. Stage
+`final`, once, when you can stop checking. A meeting already final when it is
+first checked gets no `available`. Stage `updated`, only after `final`, each
+time a new file is ready: the link was used again, or the provider listed a
+file late. Handle `updated` like `final`: it carries the whole answer. The event
+id is `<meeting_ref>:artifacts:<stage>` (`…:updated:<n>` for the n-th update);
+dedupe on `delivery_id` as usual.
 
 ```json
 {
@@ -502,6 +505,7 @@ is first checked gets only `final`. The event id is
         "provider_file_id": "1AbC…"
       }],
       "transcripts": [],
+      "all_calls_checked": true,
       "checked_at": "2026-11-21T15:45:02.118Z"
     }
   }
@@ -515,23 +519,24 @@ is first checked gets only `final`. The event id is
 | `meeting_ref` | string | The meeting. `GET /v1/meetings/connections/{connection_id}/meetings/{meeting_ref}/artifacts` for the current answer. |
 | `external_ref` | string | Your own reference for the meeting. |
 | `connection_id`, `provider_key` | string | The meeting's connection and provider, for example `google-meet`. |
-| `stage` | string | `available` (more may follow) or `final`. More values may be added. |
-| `status` | string | `available` (at least one file is ready) or `none` (nothing was recorded; only with stage `final`). |
-| `reason` | string or null | Why `none`: `not_recorded_or_not_permitted` or `processing_timeout`. |
-| `final` | boolean | True when the answer will not change. |
+| `stage` | string | `available` (more may follow), `final`, or `updated` (a new file after `final`). More values may be added: on one you do not know, read the meeting again. |
+| `status` | string | `available` (at least one file is ready) or `none` (nothing was found; only with stage `final`). |
+| `reason` | string or null | Why `none`: `not_recorded_or_not_permitted`, `processing_timeout` or `not_all_calls_checked`. More values may be added. |
+| `final` | boolean | True when you can stop checking. It is about the recordings: the meeting link is not ended. |
 | `recordings`, `transcripts` | array | The same items the artifacts read returns: links and times only. |
+| `all_calls_checked` | boolean | False when the meeting had more calls than one read covers: the lists hold what could be checked. |
 | `checked_at` | string | When the provider was asked for this answer. |
 
 - **Links only.** Who can open a `view_url` follows the organizer's own
   sharing rules at the provider. See [Meetings: After the meeting](meetings.md#after-the-meeting).
-- **No polling needed.** The runtime checks meetings in the background for
-  24 hours: ended meetings from their end, and meetings never ended from their
+- **No polling needed.** The runtime checks meetings in the background: ended meetings from their end, and meetings never ended from their
   scheduled end (the `start`/`end` you sent on create, kept even on Google
   Meet, which stores no time). Checks are 5, 10, 20, 40 and 60 minutes apart,
-  then 2, 4 and 8 hours. An artifacts read you make yourself can also send the
-  event. After 24 hours only your own reads check. Send `start` and `end` for
-  a meeting booked ahead, or end it through the API, so it is checked after it
-  is held.
+  then 2, 4 and 8 hours. A meeting nobody ended is final 24 hours after its
+  scheduled end, unless a call is still running. After `final`, one check a day
+  until 7 days after the meeting looks for a new file. An artifacts read you
+  make yourself can also send an event. Send `start` and `end` for a meeting
+  booked ahead, or end it through the API, so it is checked after it is held.
 - **Latency.** Usually within about five minutes of the provider having the
   file, plus delivery time. Google can take hours to process a recording.
 - **Not kept.** An event recorded while no active webhook wants it is not

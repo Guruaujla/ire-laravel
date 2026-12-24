@@ -319,15 +319,17 @@ started and ended:
     "provider_file_id": "1AbC…"
   }],
   "transcripts": [],
-  "checked_at": "2026-11-21T15:45:02Z"
+  "all_calls_checked": true,
+  "checked_at": "2026-11-21T15:45:02Z",
+  "next_check_at": null
 }
 ```
 
 | `status` | Meaning |
 |---|---|
 | `available` | At least one recording or transcript is ready |
-| `pending` | A call is running, a file is still processing, the meeting has not been ended yet, or it ended under an hour ago and a file may still appear. Check again later |
-| `none` | Nothing was recorded. `reason` is `not_recorded_or_not_permitted` (nobody recorded, or the account cannot record; Google Meet cannot tell which) or `processing_timeout` (a file was still processing 24 hours after the meeting) |
+| `pending` | A call is running, a file is still processing, the meeting is not over yet, or it ended under an hour ago and a file may still appear. Check again later |
+| `none` | Nothing was recorded. `reason` is `not_recorded_or_not_permitted` (nobody recorded, or the account cannot record; Google Meet cannot tell which) `processing_timeout` (a file was still processing 24 hours after the meeting) or `not_all_calls_checked` (nothing was found, but there were more calls than one read covers) |
 | `unsupported` | This provider has no recordings or transcripts read (`capabilities.artifacts` is `null`) |
 
 - **Links only.** The runtime never downloads, stores or passes on a
@@ -336,11 +338,29 @@ started and ended:
   their Drive: the organizer, the person who recorded and people in their
   organization by default; anyone else sees "request access").
 - A `state` of `processing` has no `view_url` yet.
-- Stop checking once `final` is `true`. Until then, check every few minutes.
-  A final answer stays final, but a read more than 6 hours after the last one
-  asks the provider again, for 7 days after the meeting: a recording or
-  transcript Google lists late still shows up (no further webhook is sent). The runtime asks the provider at most once a
-  minute per meeting and answers from its last read in between.
+- **Stop checking once `final` is `true`.** Until then, read again at
+  `next_check_at`, not on a fixed timer: it is 5 minutes away right after the
+  meeting and up to 8 hours later on. Better, use the
+  [webhook](#get-told-instead-of-polling) and do not poll. The runtime asks the
+  provider at most once a minute per meeting and answers from its last read in
+  between.
+- **When an answer becomes final.** A meeting you ended through the API: when
+  its files are ready, or about an hour after the last call when there are none.
+  A meeting nobody ended: 24 hours after its `end` (the one you sent on create
+  when the provider stores none). A meeting with no `end`: 24 hours after its
+  last call, or 7 days after its create when no call was held. An answer does
+  not become final while a call is running.
+- **`final` is about the recordings, not the meeting.** The meeting stays
+  `active` and its link keeps working until you
+  [end it](#end-a-meeting).
+- **Files that appear after `final`.** If the link is used again, or Google lists
+  a file late, the runtime finds it for 7 days after the meeting (it looks once a
+  day) and sends the webhook with stage `updated`. A read you make more than 6
+  hours after the last one asks the provider again too. The answer stays `final`
+  all the while, also during a new call on the same link. If you use a link again
+  after its answer became final, [end the meeting](#end-a-meeting) when you are
+  done: the runtime then checks it as often as any meeting that just ended, and
+  for 7 days from that end.
 - `stale: true` means the provider could not be asked just now (rate limit,
   outage, or the connection is not active) and this is the last answer read.
   With nothing read before, the read answers `429 meetings.rate_limited`
@@ -350,23 +370,25 @@ started and ended:
   again later. A `failed` meeting answers `409 meetings.meeting_not_active`:
   reading again cannot help; create it again. If the tenant reconnected another
   account, the read answers `409 meetings.account_changed`.
-- At most the 10 newest calls of one meeting are listed.
+- `all_calls_checked: false` means the meeting had more calls than one read
+  covers: the files of the 10 newest calls are listed, plus those an earlier
+  read already found.
 
 ### Get told instead of polling
 
 Subscribe a webhook to the opt-in event
 [`meeting.artifacts_ready`](webhooks.md#meetingartifacts_ready). The runtime
-checks meetings in the background for 24 hours: ended meetings from when they
-were ended, and meetings never ended from their scheduled end (else their
-start; the time you sent on create when the provider stores none, else when
-the meeting was created). It sends at most two events per meeting: stage
-`available` when a file is first ready, and stage `final` when the answer
-stops changing. Each carries the same links as the read above.
+checks meetings in the background: ended meetings from when they were ended,
+and meetings never ended from their scheduled end (else their start; the time
+you sent on create when the provider stores none, else when the meeting was
+created). Every meeting gets one event with stage `final` when its answer is
+final. Before it, stage `available` when a file is ready and more may follow.
+After it, stage `updated` each time a new file appears. Each carries the same
+links as the read above.
 
 To be told about a meeting booked ahead, send its `start` and `end` on create
 (Google Meet keeps them for this even though it stores no time), or end it
-through the API when it is over. A meeting with neither is checked only in
-the 24 hours after its create.
+through the API when it is over.
 
 ## Google Meet
 
@@ -576,7 +598,7 @@ $op = $meetings->update($tenantId, $connectionId, "appointment:{$id}:update:{$ve
 
 // After the meeting: listen for MeetingArtifactsReady (webhook event
 // meeting.artifacts_ready), or read it yourself (e.g. a scheduled job every
-// few minutes until final).
+// time at next_check_at, until final).
 $a = $meetings->artifacts($tenantId, $connectionId, $meetingRef);
 foreach ($a['recordings'] as $r) {
     if ($r['state'] === 'ready') { /* store $r['view_url'] on the appointment */ }

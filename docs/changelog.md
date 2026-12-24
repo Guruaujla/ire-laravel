@@ -1079,6 +1079,15 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Meetings API](meetings.html#after-the-meeting): the recordings answer becomes
+  `final: true` 24 hours after the scheduled end of a meeting nobody ended
+  through the API, so you can stop checking it. Until now it could stay open for
+  weeks. The meeting itself is not ended. Two new fields: `next_check_at` says
+  when to read again, and `all_calls_checked` is false when the meeting had more
+  calls than one read covers. A new `reason`, `not_all_calls_checked`.
+- [`meeting.artifacts_ready`](webhooks.html#meetingartifacts_ready) is sent with
+  stage `final` for those meetings too. A new stage, `updated`, tells you about
+  a file that appears after `final`; handle it like `final`.
 - [PBX API](telephony.html): a change whose caller hangs up just after the
   change was accepted will still run at once. Today it can wait up to about
   two minutes first. It is sent once either way.

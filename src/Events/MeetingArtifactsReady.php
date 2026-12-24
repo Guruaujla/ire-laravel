@@ -10,10 +10,11 @@ use Ezee\IntegrationRuntime\WebhookEvent;
  * A meeting's recordings or transcripts are ready (`meeting.artifacts_ready`).
  * Delivered only when the webhook endpoint lists the event (it is opt-in).
  *
- * At most two per meeting: `stage` `available` when a file is first ready and
- * more may follow, and `final` when the answer stops changing (`status`
- * available or none; `reason` says why none). A meeting already final when it
- * is first checked gets only `final`.
+ * `stage` is `available` when a file is first ready and more may follow,
+ * `final` when you can stop checking (`status` available or none; `reason` says
+ * why none), and `updated` when a new file is ready after `final` (treat it
+ * like `final`). A meeting already final when it is first checked gets no
+ * `available`. Treat an unknown stage as a reason to read the meeting again.
  *
  * `recordings` and `transcripts` are links only (each with `view_url`); who can
  * open them follows the organizer's own sharing rules at the provider. The

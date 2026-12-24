@@ -114,7 +114,7 @@ Calendars (`IntegrationRuntime::calendar()`: connect one person's calendar,
 read their calendars and events, write events and read free/busy, the same
 code for Google Calendar and Outlook): [`docs/calendar.md`](docs/calendar.md).
 Email (`IntegrationRuntime::email()`: connect one person's mailbox and send
-from it at most once; Gmail today, with the same code for later providers):
+from it at most once; Gmail, or Outlook on Microsoft 365, with the same code):
 [`docs/email.md`](docs/email.md).
 What is live in production, release by release (API, webhooks and SDKs), with
 merged-but-unreleased changes listed separately under "Coming next":

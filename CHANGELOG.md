@@ -4,6 +4,9 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+- `docs/email.md`: connecting Outlook mailboxes (Microsoft 365). Not in
+  production yet.
+
 ## 1.21.0 (2026-12-23)
 
 The two events are live in production since 2026-12-23. Requires `ezee/integration-runtime-sdk` `^1.21.0`.

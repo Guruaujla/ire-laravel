@@ -1069,6 +1069,15 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Email API](email.html#send-email-from-outlook): people on Microsoft 365
+  connect their Outlook mailbox (`provider_key` `microsoft-mail`) and send
+  with the same code as Gmail. `GET /v1/email/providers` gains
+  `admin_consent_url`, the page where a customer's administrator approves the
+  app; a connect can fail with `reason` `admin_consent_required`; finished
+  sends can end `email.send_as_denied` or `email.mailbox_unavailable`.
+- [Meetings API](meetings.html#help-text-for-your-customers): a Microsoft Teams
+  connect that needs an administrator's approval ends with `reason`
+  `admin_consent_required` instead of `access_denied` or `provider_error`.
 - SDKs: the TypeScript and Python SDKs (merged, not yet published) gained the
   same `waiting` outbox state, `outboxNextAttemptAt()` (Python
   `outbox_next_attempt_at()`), `retryable()` / `resendWhen()` (Python

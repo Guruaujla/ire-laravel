@@ -449,6 +449,7 @@ When a connect fails, the browser returns to your `return_url` with
 | `reason` | Tell your customer |
 |---|---|
 | `access_denied` | "You cancelled the connection, or your account administrator blocked it. Try again, or ask your administrator to allow the app." |
+| `admin_consent_required` (Microsoft Teams; not in production yet, where it is `access_denied` or `provider_error`) | "Your Microsoft 365 administrator must approve this app before you can connect it." |
 | `effective_scopes_unavailable` | "Google asked which permissions to give and the meeting permission was unticked. Connect again and leave every box ticked." |
 | `refresh_token_required` | "The connection could not be kept signed in. Remove the app under your Google account's third-party access, then connect again." |
 | `principal_mismatch` | "We could not confirm which account signed in. Connect again with the account you want to use." |

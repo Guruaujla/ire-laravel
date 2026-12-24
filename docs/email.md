@@ -3,7 +3,7 @@
 The provider-neutral Email API sends email from a person's own mailbox. Each
 person connects their mailbox once; your app then sends on their behalf and
 the message appears in their Sent folder. Your code is the same for every
-provider: Gmail first, then Microsoft 365. Any app can use any email provider
+provider: Gmail, and Outlook on Microsoft 365. Any app can use any email provider
 that is enabled for it; nothing is tied to one product.
 
 Requests carry your own message id (`external_ref`) and provider-neutral
@@ -20,8 +20,10 @@ provider is `enabled`. Attachments are supported (see
 
 Not available yet:
 
-- Microsoft 365 and Outlook mailboxes cannot connect yet. A customer on
-  Microsoft 365 can send from a Gmail or Google Workspace mailbox for now.
+- Outlook mailboxes (Microsoft 365) are coming next. The guide is ready
+  ([Send email from Outlook](#send-email-from-outlook)), but production does
+  not accept `microsoft-mail` yet: show its connect button only when the
+  provider is `enabled`.
 - Reading mail, new-mail webhooks and bounce detection are not available yet
   (for Gmail or any other provider).
 
@@ -142,9 +144,78 @@ To disconnect, send `POST /v1/connections/{id}/disconnect` with
 runtime's tokens; the app stays listed in the person's Google account
 (myaccount.google.com/permissions) until they remove it there.
 
+## Send email from Outlook
+
+Each person who will send connects their own Microsoft 365 work or school
+account. Personal accounts (outlook.com, hotmail.com) cannot connect, and
+neither can a mailbox on a customer's own Exchange server.
+
+Everything works as for Gmail, with `provider_key` `microsoft-mail`: the
+connect session, the signed outcome, sending, results and disconnecting.
+
+```php
+$session = $email->connect($tenantId, 'user-123', $returnUrl, $state, 'microsoft-mail', 'Front desk');
+```
+
+```ts
+const session = await email.connect(tenantId, "user-123", returnUrl, state, {
+  providerKey: "microsoft-mail",
+  principalLabel: "Front desk",
+});
+```
+
+```python
+session = email.connect(
+    tenant_id, "user-123", return_url, state, "microsoft-mail", principal_label="Front desk"
+)
+```
+
+What differs from Gmail:
+
+- **An administrator usually approves first.** See
+  [Microsoft administrator approval](#microsoft-administrator-approval).
+- **Message size:** 3 MB as sent, so attachments up to about 2 MB. Read
+  `max_message_bytes` and `max_attachment_bytes` rather than a fixed number.
+- **Replies** thread by their headers only: Outlook does not accept a
+  conversation id, so `reply.thread_id` is returned in `fields_ignored`.
+  `reply.internet_message_id` and `reply.provider_message_id` work as
+  described in [Replies](#replies).
+- **`from.email`** needs a send-as right on that address in Microsoft 365.
+  Without it the send ends `email.send_as_denied` with nothing sent.
+- The message is prepared as a draft and then sent, so it can be in the
+  person's Drafts folder for a moment. A refused send removes its draft. After
+  `email.send_uncertain`, or an `email.provider_error` caused by a lost answer
+  from Outlook, a draft can stay there: before you send the message again, tell
+  the person to delete that draft rather than send it.
+
+The runtime asks Microsoft for permission to sign the person in, read their
+name and address, send mail, and create the draft each send starts from
+(`Mail.ReadWrite`). Microsoft has no smaller permission for creating a draft.
+The runtime does not read the person's other messages.
+
+Disconnecting deletes the runtime's tokens. The app stays listed at
+myapps.microsoft.com until the person or their administrator removes it.
+
+### Microsoft administrator approval
+
+By default Microsoft 365 does not let people approve mail permissions
+themselves. Their administrator approves the app once for the whole
+organization, and then everyone there can connect.
+
+- `admin_consent_url` on the `microsoft-mail` entry of
+  `GET /v1/email/providers` is the approval page. It is the same link for all
+  of your customers and holds nothing secret. Show it in your settings page,
+  so a customer can send it to their administrator before anyone connects.
+- The administrator signs in, checks the permissions and accepts. They end on
+  a page that says it is done.
+- A person who connects before that sees Microsoft's "Need admin approval"
+  page. If Microsoft sends them back, the connect fails with `reason`
+  `admin_consent_required`: show the approval link. If they close the page
+  instead, the session stays `pending` and then `expired`.
+
 ## Connect callback
 
-After Google, the browser comes back to your `return_url` with these query
+After Google or Microsoft, the browser comes back to your `return_url` with these query
 parameters:
 
 | Parameter | Value |
@@ -197,12 +268,15 @@ Failure reasons for a mailbox connect, and what to tell the person:
 
 | `reason` | Meaning | Tell the person |
 |---|---|---|
-| `access_denied` | They cancelled at Google, or their Google Workspace admin blocked the app | "You cancelled the connection, or your administrator blocked it. Try again, or ask your administrator to allow the app." |
-| `principal_mismatch` | They signed in with a different Google account than the one this connection uses (see [A person leaves or switches account](#a-person-leaves-or-switches-account)) | "Sign in with the account you connected before, or disconnect it first to switch accounts." |
-| `account_changed` | The Google account changed during the connect | "Connect again with the account you want to use." |
+| `access_denied` | They cancelled at Google or Microsoft, or their Google Workspace admin blocked the app | "You cancelled the connection, or your administrator blocked it. Try again, or ask your administrator to allow the app." |
+| `admin_consent_required` | Outlook: their Microsoft 365 administrator must approve the app first (see [Microsoft administrator approval](#microsoft-administrator-approval)) | "Your administrator must approve this app. Send them this link, then connect again." |
+| `principal_mismatch` | They signed in with a different account than the one this connection uses (see [A person leaves or switches account](#a-person-leaves-or-switches-account)) | "Sign in with the account you connected before, or disconnect it first to switch accounts." |
+| `account_changed` | The account changed during the connect | "Connect again with the account you want to use." |
 | `grant_already_exists` | That mailbox is already connected in this tenant by someone else. With `connection_id`, use that connection (see [Team inboxes](#team-inboxes)). Without it, the mailbox belongs to another person here | "This mailbox is already connected." |
 | `refresh_token_required` | Google did not give a lasting sign-in | "Remove the app under your Google account's third-party access, then connect again." |
 | `callback_in_progress` | The same consent is still finishing (for example a second tab). The session read stays `pending` | Wait a moment, then read the session again |
+| `account_unverified` | Outlook: the account has no mailbox address, or Microsoft named another account | "Sign in with the work account that has your mailbox." |
+| `verification_unavailable` | Outlook: Microsoft did not answer when the mailbox was checked | "Something went wrong while connecting. Try again in a few minutes." |
 | `tenant_inactive`, `connection_changed`, `provider_error` | Something went wrong while connecting | "Something went wrong while connecting. Try again in a few minutes." |
 
 If the person unticked "Send email on your behalf", the connect still
@@ -279,6 +353,11 @@ Gmail today: `send`, `reply`, `attachments` and `inline_attachments` true,
 false, `personal_accounts` true, `max_recipients` 500, `max_message_bytes`
 35,000,000 (Gmail's 35 MB) and `max_attachment_bytes` 25,528,989 (about
 25 MB, Gmail's attachment size).
+
+Outlook: the same, except `reply_threading` `headers_only`,
+`personal_accounts` false, `max_message_bytes` 3,000,000 and
+`max_attachment_bytes` to match. Its provider entry also has
+`admin_consent_url` (null for Gmail).
 
 Each connection has its own `capabilities` (read these for that mailbox; the
 provider's are the best case), `granted_capabilities` (what the person
@@ -372,7 +451,7 @@ Rules:
 
 - `external_ref` is your id for this message, unique per connection.
 - At least one recipient across `to`, `cc` and `bcc`, at most the provider's
-  `max_recipients` (Gmail: 500). More answers `400 email.too_many_recipients`.
+  `max_recipients` (500 for Gmail and Outlook). More answers `400 email.too_many_recipients`.
 - `subject` at most 998 bytes. `text` and/or `html`, at most 512 KB together.
 - Addresses are plain addresses (`person@example.com`); display names go in
   `name`. Non-English subjects and names are encoded for you, and
@@ -451,7 +530,7 @@ thread).
 - Keep the subject (`Re: …`): Gmail joins a thread only when it matches.
 - Each sent message returns `thread_id`; store it to reply later.
 - A `reply.provider_message_id` the runtime did not send on this connection
-  is returned in `fields_ignored`.
+  is returned in `fields_ignored`. So is `reply.thread_id` on Outlook.
 - After the 90-day content removal, a reply to that message still threads,
   with `References` holding only that message's own Message-ID.
 
@@ -462,14 +541,17 @@ The runtime adds no limits of its own beyond what the request size needs:
 - Gmail: about 2,000 messages a day per Google Workspace mailbox and 500 a
   day per personal Gmail account; 500 recipients per message. A mailbox that
   hits its daily limit ends sends `email.provider_limit`.
-- Sends from one mailbox go out one at a time, and never faster than Gmail's
-  per-user rate (about 60 a minute). In practice one mailbox sends about 20
+- Outlook: Microsoft's own limits are 30 messages a minute and 10,000
+  recipients a day per mailbox, and 500 recipients per message by default. A
+  mailbox over its daily limit ends sends `email.provider_limit`.
+- Sends from one mailbox go out one at a time, and never faster than the
+  provider's per-mailbox rate (Gmail about 60 a minute, Outlook 30). In practice one mailbox sends about 20
   a minute, because each send waits for the one before it. Different
   mailboxes send at the same time instead of waiting for each other.
 - Sends over that pace wait and are retried for you for up to 30 minutes
   from when the send first started. A burst of a few hundred messages from
   one mailbox drains at about 15 to 20 a minute. A send still waiting after
-  30 minutes, or one Gmail itself throttles, ends
+  30 minutes, or one the provider itself throttles, ends
   `email.provider_rate_limited` with nothing sent.
 - `POST /v1/email/operations` waits up to about 10 seconds for the provider.
   The first answer is often `202` (still sending): poll it, or send from a
@@ -583,7 +665,7 @@ use Ezee\IntegrationRuntime\Laravel\Events\ConnectionReconnectRequired;
 use Illuminate\Support\Facades\Event;
 
 Event::listen(function (ConnectionReconnectRequired $e) {
-    if ($e->providerKey === 'google-mail') {
+    if (in_array($e->providerKey, ['google-mail', 'microsoft-mail'], true)) {
         // show "Reconnect your mailbox" to the person who owns $e->connectionId
     }
 });
@@ -607,6 +689,8 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
 | `email.reconnect_required` | - | yes | no | `fix_setup` | The provider refused the connection's sign-in (it expired or was revoked). Nothing was sent. | Ask the person to reconnect their mailbox, then send with a new external_ref and retry_of. |
 | `email.insufficient_scopes` | 403 | yes | no | `fix_setup` | The person did not allow sending email when they connected. Nothing was sent. | Ask the person to reconnect and leave every box ticked. |
 | `email.admin_blocked` | - | yes | no | `fix_setup` | The mailbox's organisation (for example a Google Workspace admin policy) does not allow this app. Nothing was sent. | Ask the organisation's admin to allow the app, then send with retry_of. |
+| `email.send_as_denied` | - | yes | no | `review_and_resubmit` | The mailbox may not send from the address in from.email (it has no send-as right for it). Nothing was sent. | Leave from.email out, or ask the organisation's admin for the send-as right, then send with a new external_ref and retry_of. |
+| `email.mailbox_unavailable` | - | yes | no | `fix_setup` | The connected account has no mailbox the provider's API can use (for example no Exchange Online licence, or a mailbox still on the customer's own server). Nothing was sent. | Ask the customer's admin to give the account a Microsoft 365 mailbox, or connect another account, then send with retry_of. |
 | `email.connection_not_active` | 409 | yes | no | `fix_setup` | The mailbox connection is not connected, or now signs in as a different account. Nothing was sent. | Ask the person to reconnect their mailbox. |
 | `email.operation_disabled` | 403 | yes | no | `ask_operator` | Sending email is switched off for this provider. Nothing was sent. | Contact support. |
 | `email.not_admitted` | 409 | yes | no | `review_and_resubmit` | The message was recorded but never queued for sending (its send was refused for good, or not retried within 24 hours). Nothing was sent. A same-key retry answers it as 409. | Send it with a new external_ref and retry_of. |
@@ -655,6 +739,7 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
 | Connect, send, `waitFor()`, `decisionFor()`, `sent()` | 1.16.0 or later | 0.2.0 or later |
 | Attachments (`uploadAttachment()`, `uploadAttachmentFile()`) | 1.17.0 or later | 0.2.0 or later |
 | `connectResult()` (signed connect outcome) | 1.17.0 or later | 0.2.0 or later |
+| Outlook (`microsoft-mail`) | the next release after 1.21.0 | 0.2.0 or later |
 
 With an older SDK, call the endpoint directly with a signed request. The
 TypeScript SDK has no `uploadAttachmentFile()` (it runs in browsers and

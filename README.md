@@ -108,7 +108,7 @@ status): [`docs/accounting-erp-screens.md`](docs/accounting-erp-screens.md).
 The webhook receiver contract (events, payloads, headers, signing, retries,
 dedupe): [`docs/webhooks.md`](docs/webhooks.md).
 Video meetings (`IntegrationRuntime::meetings()`: create, end and read, the
-same code for Google Meet, Teams and Zoom):
+same code for every provider; Google Meet today, Teams and Zoom not yet):
 [`docs/meetings.md`](docs/meetings.md).
 Calendars (`IntegrationRuntime::calendar()`: connect one person's calendar,
 read their calendars and events, write events and read free/busy, the same

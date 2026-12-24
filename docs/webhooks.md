@@ -978,6 +978,20 @@ message at most 5 retries; in the rare case the queue gives up first, the
 delivery ends as `cf_retries_exhausted`. Delays can be longer than listed,
 never shorter.
 
+### When a webhook keeps failing
+
+When your server refused or did not answer the last **5 deliveries in a row** to
+one webhook, the runtime marks that webhook as failing:
+
+- The Console shows a banner on the app page and **Failing** next to the webhook.
+- The developer MCP tool `list_webhooks` returns `failing: true` for it.
+
+The webhook is **not paused**. New events are still sent, and each one that fails
+ends as `dead_lettered`. The mark clears when your server accepts a delivery,
+a [test event](#send-a-test-event) included. Then
+[redeliver](#redeliver-a-failed-delivery) the events you missed. If you no longer
+use the webhook, revoke it.
+
 ### What your receiver must do
 
 - **Answer `2xx` fast.** Verify, store the `delivery_id`, queue the work, and

@@ -1123,6 +1123,10 @@ made; each reached production with the next release after it.
   instead of seeing an error page.
 - Service keys: a key created to replace another keeps the old key's IP
   ranges unless you send new ones.
+- [Webhooks](webhooks.html#when-a-webhook-keeps-failing): the Console and the
+  developer MCP tool `list_webhooks` mark a webhook as failing after 5 failed
+  deliveries in a row. The webhook is not paused. An email to the app's owners
+  follows later.
 - [Email API](email.html#send-email-from-outlook): people on Microsoft 365
   connect their Outlook mailbox (`provider_key` `microsoft-mail`) and send
   with the same code as Gmail, with messages up to 35 MB. `GET /v1/email/providers` gains

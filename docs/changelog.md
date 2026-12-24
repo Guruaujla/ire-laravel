@@ -1079,6 +1079,12 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Meetings API](meetings.html): a repeated `idempotency_key` whose job was
+  already stored will answer that job, even when the connection has become
+  read-only since. Today it can, rarely, be refused with
+  `409 meetings.provider_error` (`provider_detail` `connection.read_only`).
+  Nothing is sent twice, and a new key on a read-only connection is still
+  refused. This arrives when faster meeting changes are switched on.
 - Error codes: refusals with a `telephony.*` code, and the calendar codes that
   had none, carry `decision` and `retryable` like the other APIs. The next SDK
   release knows them too. `409 telephony.connection_not_active` is now marked

@@ -174,8 +174,13 @@ What differs from Gmail:
 
 - **An administrator usually approves first.** See
   [Microsoft administrator approval](#microsoft-administrator-approval).
-- **Message size:** 3 MB as sent, so attachments up to about 2 MB. Read
-  `max_message_bytes` and `max_attachment_bytes` rather than a fixed number.
+- **Message size:** up to 35 MB as sent, the same as Gmail. Some organizations
+  set a lower limit in Microsoft 365: a message over it ends
+  `email.provider_refused` with nothing sent. Read `max_message_bytes` and
+  `max_attachment_bytes` rather than a fixed number.
+- **Large messages take longer:** over 3 MB, the runtime adds the files to the
+  message one by one before it sends it. If one cannot be added, nothing is
+  sent.
 - **Replies** thread by their headers only: Outlook does not accept a
   conversation id, so `reply.thread_id` is returned in `fields_ignored`.
   `reply.internet_message_id` and `reply.provider_message_id` work as
@@ -354,9 +359,8 @@ false, `personal_accounts` true, `max_recipients` 500, `max_message_bytes`
 35,000,000 (Gmail's 35 MB) and `max_attachment_bytes` 25,528,989 (about
 25 MB, Gmail's attachment size).
 
-Outlook: the same, except `reply_threading` `headers_only`,
-`personal_accounts` false, `max_message_bytes` 3,000,000 and
-`max_attachment_bytes` to match. Its provider entry also has
+Outlook: the same, except `reply_threading` `headers_only` and
+`personal_accounts` false. Its provider entry also has
 `admin_consent_url` (null for Gmail).
 
 Each connection has its own `capabilities` (read these for that mailbox; the

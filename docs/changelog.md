@@ -1091,7 +1091,7 @@ made; each reached production with the next release after it.
   answer.
 - [Email API](email.html#send-email-from-outlook): people on Microsoft 365
   connect their Outlook mailbox (`provider_key` `microsoft-mail`) and send
-  with the same code as Gmail. `GET /v1/email/providers` gains
+  with the same code as Gmail, with messages up to 35 MB. `GET /v1/email/providers` gains
   `admin_consent_url`, the page where a customer's administrator approves the
   app; a connect can fail with `reason` `admin_consent_required`; finished
   sends can end `email.send_as_denied` or `email.mailbox_unavailable`.

@@ -15,6 +15,16 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-24: production release
+
+- [Telephony API](telephony.html): PBX pages and saves got faster. Up to four
+  reads run at once on one PBX connection, so a page that loads several lists
+  together no longer has some of them refused for that. A single write runs as
+  soon as it is accepted instead of waiting for a queue. Requests, answers and
+  error codes did not change, and a write can still answer `202`.
+  Writes sent at the same moment on one PBX connection can still go through the
+  queue and take longer.
+
 ## 2026-12-23: watches and change events, and Xero in the Context API
 
 - [Context API](context.html), QuickBooks and Xero connections: [watch](context.html#watches)
@@ -1069,11 +1079,6 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
-- [Telephony API](telephony.html): PBX pages and saves get faster. Up to four
-  reads run at once on one PBX connection, so a page that loads several lists
-  together no longer has some of them refused for that. A single write runs as
-  soon as it is accepted instead of waiting for a queue. Requests, answers and
-  error codes do not change, and a write can still answer `202`.
 - [Email API](email.html#send-email-from-outlook): people on Microsoft 365
   connect their Outlook mailbox (`provider_key` `microsoft-mail`) and send
   with the same code as Gmail. `GET /v1/email/providers` gains

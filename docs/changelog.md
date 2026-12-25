@@ -1164,6 +1164,10 @@ made; each reached production with the next release after it.
   `email.reading_unsupported` and `email.attachment_not_downloadable`. The
   PHP, TypeScript and Python SDKs get `messages()`, `message()` and `downloadAttachment()` (Python
   `download_attachment()`).
+- [Email API](email.html#mark-messages-read-or-unread), Outlook connections:
+  mark up to 20 messages read or unread in one request. `capabilities` and
+  `granted_capabilities` gain `mark_read`; `operations_enabled` can list
+  `message.update`. SDK method `markRead()` (Python `mark_read()`).
 - [Meetings API](meetings.html#help-text-for-your-customers): a Microsoft Teams
   connect that needs an administrator's approval ends with `reason`
   `admin_consent_required` instead of `access_denied` or `provider_error`.

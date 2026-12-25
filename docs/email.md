@@ -28,8 +28,9 @@ Not available yet:
   connections whose `granted_capabilities.read` is true, and only while the
   provider's `operations_enabled` lists `message.read`. Gmail mailboxes cannot
   be read yet.
-- New-mail webhooks, marking a message as read and bounce detection are not
-  available yet.
+- [Marking messages read](#mark-messages-read-or-unread) is coming next, for
+  Outlook, while `operations_enabled` lists `message.update`.
+- New-mail webhooks and bounce detection are not available yet.
 
 > **Google Testing mode.** Until Google finishes verifying the send
 > permission, the Google app behind Gmail connections is in Testing mode:
@@ -351,6 +352,7 @@ Each provider in `GET /v1/email/providers` has:
 | `send` | `message.send` is supported |
 | `send_mode` | `at_most_once`: a send whose answer was lost is never sent again by the runtime. `safe`: a lost send is found again before any retry |
 | `read` | The mailbox's messages can be read (see [Read a mailbox](#read-a-mailbox)) |
+| `mark_read` | Messages can be marked read or unread (see [Mark messages read or unread](#mark-messages-read-or-unread)) |
 | `push` | New mail is pushed as webhooks (later release) |
 | `reply` | A reply can join the conversation in the sender's mailbox |
 | `reply_threading` | `provider`: a reply joins the sender's provider thread (`reply.thread_id`, or a reply to a message sent here). `headers_only`: replies thread by `In-Reply-To`/`References` only |
@@ -362,12 +364,12 @@ Each provider in `GET /v1/email/providers` has:
 | `max_recipients` | The most recipients one message may name |
 
 Gmail today: `send`, `reply`, `attachments` and `inline_attachments` true,
-`reply_threading` `provider`, `send_mode` `at_most_once`, `read` and `push`
-false, `personal_accounts` true, `max_recipients` 500, `max_message_bytes`
+`reply_threading` `provider`, `send_mode` `at_most_once`, `read`,
+`mark_read` and `push` false, `personal_accounts` true, `max_recipients` 500, `max_message_bytes`
 35,000,000 (Gmail's 35 MB) and `max_attachment_bytes` 25,528,989 (about
 25 MB, Gmail's attachment size).
 
-Outlook: the same, except `read` true, `reply_threading` `headers_only` and
+Outlook: the same, except `read` and `mark_read` true, `reply_threading` `headers_only` and
 `personal_accounts` false. Its provider entry also has
 `admin_consent_url` (null for Gmail).
 
@@ -530,8 +532,10 @@ thread).
   chain and joins the same thread in the sender's mailbox.
 - **Replying to a message you read here** (see [Read a mailbox](#read-a-mailbox)):
   pass its `internet_message_id` as `reply.internet_message_id` and its
-  `references` as `reply.references`, send to its `reply_to` (or `from` when
-  that is empty), and keep the subject `Re: …`.
+  `references` as `reply.references` (and, on a provider whose
+  `reply_threading` is `provider`, its `thread_id` as `reply.thread_id`). Send
+  to its `reply_to` (or `from` when that is empty), and keep the subject
+  `Re: …`. Its `provider_message_id` is not enough: see below.
 - **Replying to a customer's reply when the mailbox cannot be read** (Gmail):
   reply to your own sent message instead. Pass its `provider_message_id` as
   `reply.provider_message_id` and keep the subject `Re: …`. The reply joins
@@ -546,7 +550,10 @@ thread).
 - Keep the subject (`Re: …`): Gmail joins a thread only when it matches.
 - Each sent message returns `thread_id`; store it to reply later.
 - A `reply.provider_message_id` the runtime did not send on this connection
-  is returned in `fields_ignored`. So is `reply.thread_id` on Outlook.
+  (a message you received, for example) is returned in `fields_ignored`, and
+  the reply then starts a new conversation unless you also pass
+  `reply.internet_message_id`. `reply.thread_id` is always in
+  `fields_ignored` on Outlook.
 - After the 90-day content removal, a reply to that message still threads,
   with `References` holding only that message's own Message-ID.
 
@@ -650,15 +657,64 @@ file = email.download_attachment(tenant_id, connection_id, message_id, attachmen
 - At most 2 downloads of one mailbox run at once. A third answers
   `429 email.rate_limited` with `Retry-After`.
 
+### Mark messages read or unread
+
+`PUT /v1/email/connections/{connection_id}/messages/read-state` changes the state in the
+mailbox itself, so the person sees it in Outlook too.
+
+```php
+$answer = $email->markRead($tenantId, $connectionId, [$messageId]);        // read
+$answer = $email->markRead($tenantId, $connectionId, [$messageId], false); // unread
+```
+
+```ts
+const { results } = await email.markRead(tenantId, connectionId, [messageId]);
+```
+
+```python
+results = email.mark_read(tenant_id, connection_id, [message_id])["results"]
+```
+
+The body is `{"tenant_id": "…", "message_ids": ["…"], "is_read": true}` with 1
+to 20 different ids. The answer is `200` with one result per message, in your
+order:
+
+```json
+{
+  "connection_id": "…",
+  "results": [
+    { "provider_message_id": "AAMk…", "is_read": true, "error": null },
+    {
+      "provider_message_id": "AAMl…",
+      "is_read": null,
+      "error": { "code": "email.rate_limited", "retryable": true }
+    }
+  ],
+  "retry_after_seconds": 3
+}
+```
+
+- Check every result: some messages can fail while others change.
+- `retryable` true: send only those messages again, after
+  `retry_after_seconds` (the `Retry-After` header says the same).
+  Repeating a request is always safe, so it needs no idempotency key.
+- When none was changed because of the provider's limits, the whole request
+  answers `429 email.rate_limited` with `Retry-After`. When the provider is
+  down it answers `503 email.provider_unavailable`: send it again.
+- Check `granted_capabilities.mark_read` on the connection first.
+
 ### Pace
 
 Read one mailbox one request at a time. Requests for the same mailbox run one
 after another: up to 4 wait their turn for at most 2 seconds, and the rest
 answer `429 email.rate_limited` with `Retry-After`. Different mailboxes do not
 wait for each other. A mailbox also takes a burst of 20 provider reads, then 10
-a second; a list is usually one, a message or a download two. A download gives
+a second; a list is usually one, a search, a message or a download two, and marking
+messages counts one for each message. A download gives
 up its turn as soon as the file starts, so a long one does not hold up other
-reads. Reads do not use up the mailbox's sending pace. To fill a list with bodies, use `include=body`
+reads. A send takes the same turn, and one with large attachments can hold it
+for several minutes: reads of that mailbox answer `429` until it is done. Reads
+do not use up the mailbox's sending pace. To fill a list with bodies, use `include=body`
 rather than one request per message.
 
 ## Limits
@@ -845,7 +901,7 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
 | `email.send_as_denied` | - | yes | no | `review_and_resubmit` | The mailbox may not send from the address in from.email (it has no send-as right for it). Nothing was sent. | Leave from.email out, or ask the organisation's admin for the send-as right, then send with a new external_ref and retry_of. |
 | `email.mailbox_unavailable` | 409 | yes | no | `fix_setup` | The connected account has no mailbox the provider's API can use (for example no Exchange Online licence, or a mailbox still on the customer's own server). Nothing was sent. | Ask the customer's admin to give the account a Microsoft 365 mailbox, or connect another account, then send with retry_of (or read again). |
 | `email.connection_not_active` | 409 | yes | no | `fix_setup` | The mailbox connection is not connected, or now signs in as a different account. Nothing was sent. | Ask the person to reconnect their mailbox. |
-| `email.operation_disabled` | 403 | yes | no | `ask_operator` | This operation (sending email, or reading mailboxes) is switched off for this provider. Nothing was sent. | Contact support. |
+| `email.operation_disabled` | 403 | yes | no | `ask_operator` | This operation (sending email, reading mailboxes, or marking messages read) is switched off for this provider. Nothing was sent. | Contact support. |
 | `email.not_admitted` | 409 | yes | no | `review_and_resubmit` | The message was recorded but never queued for sending (its send was refused for good, or not retried within 24 hours). Nothing was sent. A same-key retry answers it as 409. | Send it with a new external_ref and retry_of. |
 | `email.provider_error` | - | yes | no | `review_and_resubmit` | The send failed for a reason with no code of its own. Nothing was sent. provider_detail has the runtime's reason. | Send it again with a new external_ref and retry_of; contact support if it repeats. |
 | `email.connection_not_found` | 404 | no | no | `fix_request` | No mailbox connection with this id for the tenant. | Check connection_id against GET /v1/email/providers. |
@@ -867,7 +923,7 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
 | `email.admission_refused` | 409 | no | no | `ask_operator` | The runtime refused to queue the send for a reason with no code of its own. Nothing was sent; the message stays recorded and is ended email.not_admitted after 24 hours. | Contact support with the request_id. |
 | `email.operation_not_found` | 404 | no | no | `fix_request` | No email operation with this job id for the tenant. | Check job_id and tenant_id. |
 | `email.message_not_found` | 404 | no | no | `fix_request` | No message with this external_ref on this connection for the tenant; or, when reading a mailbox, no message or attachment with this id (it may have been deleted). | Check the ids. A message you listed earlier that is now gone was deleted. |
-| `email.reading_unsupported` | 409 | no | no | `fix_request` | This connection's provider does not let the runtime read the mailbox (capabilities.read is false). | Read only connections whose capabilities.read is true. |
+| `email.reading_unsupported` | 409 | no | no | `fix_request` | This connection's provider does not let the runtime read the mailbox, or mark its messages read (capabilities.read or capabilities.mark_read is false). | Read only connections whose capabilities.read is true, and mark messages only where capabilities.mark_read is true. |
 | `email.attachment_not_downloadable` | 409 | no | no | `fix_request` | The attachment has no file to download: it is an attached message or event (kind item) or a link to a cloud file (kind link). | Download only attachments whose kind is file. |
 
 ## Privacy and retention

@@ -1174,7 +1174,10 @@ made; each reached production with the next release after it.
   `email.sync.reset` and `email.sync.lost`, say what changes in the Inbox. Each
   connection in `GET /v1/email/providers` gains `sync` (`state`, `push`,
   `last_synced_at`). The SDKs get the event constants, and Laravel the
-  `EmailMessageChanged` and `EmailSyncInterrupted` events.
+  `EmailMessageChanged` and `EmailSyncInterrupted` events. A webhook added with
+  `email_summary` also gets a [summary](webhooks.html#message-summary) of each
+  new message (sender, subject, first characters of the text), read when the
+  event is sent and not kept.
 - [Email API](email.html#mark-messages-read-or-unread), Outlook connections:
   mark up to 20 messages read or unread in one request. `capabilities` and
   `granted_capabilities` gain `mark_read`; `operations_enabled` can list

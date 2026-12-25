@@ -12,11 +12,14 @@ use Ezee\IntegrationRuntime\WebhookEvent;
  * `$change` is `received`, `updated` or `removed`). Delivered only when the
  * webhook endpoint lists the event (it is opt-in).
  *
- * It carries ids and times, never the message. Ignore an event whose
- * `$changedAt` is older than what you hold for that message.
+ * It carries ids and times. `$summary` is set only for `received`, at a webhook
+ * added with `email_summary`: the message as a list shows it (`from`, `subject`,
+ * `preview`, ...), or null when the runtime could not read it in time. Ignore an
+ * event whose `$changedAt` is older than what you hold for that message.
  */
 class EmailMessageChanged
 {
+    /** @param array<string, mixed>|null $summary */
     final public function __construct(
         public readonly string $tenantId,
         public readonly string $connectionId,
@@ -30,6 +33,7 @@ class EmailMessageChanged
         public readonly ?string $providerKey,
         public readonly ?string $providerAccountId,
         public readonly WebhookEvent $event,
+        public readonly ?array $summary = null,
     ) {}
 
     /**
@@ -57,6 +61,21 @@ class EmailMessageChanged
             $string('provider_key'),
             $string('provider_account_id'),
             $event,
+            self::summaryOf($data),
         );
+    }
+
+    /**
+     * @param array<mixed> $data
+     * @return array<string, mixed>|null
+     */
+    private static function summaryOf(array $data): ?array
+    {
+        $summary = $data['summary'] ?? null;
+        if (! is_array($summary)) {
+            return null;
+        }
+        /** @var array<string, mixed> $summary */
+        return $summary;
     }
 }

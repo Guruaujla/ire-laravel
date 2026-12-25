@@ -840,8 +840,8 @@ have the body above. `thread_id`, `received_at` and `is_read` can be `null` when
 the provider did not say. `email.message.removed`
 (`EmailMessageRemovedWebhookPayload`) stops after `changed_at`.
 
-- **Ids and times only.** No subject, address or text is sent. Read the message
-  for those.
+- **Ids and times only**, unless you ask for the [summary](#message-summary).
+  No subject, address or text is sent. Read the message for those.
 - **Order by `changed_at`**, the time the runtime read the message. Deliveries can
   arrive out of order: ignore an event older than what you hold for that message.
 - **`change_version` is for equality only.** When it is the one you hold, there is
@@ -865,6 +865,27 @@ the provider did not say. `email.message.removed`
   `GET /v1/email/providers` first becomes `live`, compare your list with the
   Inbox: add what is missing, take over `is_read` and drop what is no longer
   there.
+
+#### Message summary
+
+Tick **Send a summary of each new message** when you add the webhook in the
+Console (`email_summary: true` for `add_webhook`, with `email.message.received` in
+`event_types`). `data` of
+`email.message.received` then also has `summary`: the message as
+[the list shows it](email.md#list), with sender, recipients, subject, the first
+characters of the text and what a reply needs, but not the body or the files.
+The other events never have it. It is chosen when the webhook is added: to
+change it, add another webhook.
+
+- **It can be `null`.** The runtime reads the message as it sends the request
+  and waits 3 seconds at most. `null` means it could not: the message has left
+  the Inbox, reading is not enabled or not allowed, or the mailbox was busy (for
+  example while you load a mailbox for the first time). Read the message
+  yourself then.
+- **It shows the message at that moment.** A repeated delivery has the same
+  `event_id` but can carry a newer summary, or `null`.
+- **It is not kept.** The runtime stores the event without it, and does not
+  record what your endpoint answers when it refuses one.
 
 `email.sync.reset` (`EmailSyncResetWebhookPayload`) and `email.sync.lost`
 (`EmailSyncLostWebhookPayload`) carry:
@@ -1168,6 +1189,7 @@ runtime sends the same delivery again through the normal path:
 
 - **Same `delivery_id` and `event_id`, same body.** The stored body is resent
   byte for byte, so a receiver that already processed it dedupes it as usual.
+  Only a [message summary](#message-summary) is read again.
 - **Fresh signature.** `X-IR-Timestamp`, `X-IR-Nonce` and `X-IR-Signature` are
   new, like on any retry. Verify it the same way.
 - **`X-IR-Attempt` restarts at 1**, and the delivery gets the full

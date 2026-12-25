@@ -827,11 +827,13 @@ a webhook; there is nothing else to switch on:
 | `email.sync.reset` | When `sync.state` is `live` again, compare your list with the Inbox: add what is missing, take over `is_read` and drop what is no longer there |
 | `email.sync.lost` | Show the mailbox as not up to date |
 
-The events carry ids and times, never a subject, address or text. The fields and
+The events carry ids and times, never a subject, address or text. To show a new
+message without reading it first, ask for its
+[summary](webhooks.md#message-summary) when you add the webhook. The fields and
 the rules for order and repeats are in [Webhooks](webhooks.md#email).
 
 Laravel fires `EmailMessageChanged` for the first three (`$change` is
-`received`, `updated` or `removed`) and `EmailSyncInterrupted` for the last two:
+`received`, `updated` or `removed`; `$summary` is the summary or `null`) and `EmailSyncInterrupted` for the last two:
 
 ```php
 Event::listen(function (EmailMessageChanged $e) {

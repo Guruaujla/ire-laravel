@@ -16,7 +16,9 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
   them. Not in production yet.
 - New `EmailMessageChanged` event for `email.message.received`,
   `email.message.updated` and `email.message.removed`, and `EmailSyncInterrupted`
-  for `email.sync.reset` and `email.sync.lost` (all opt-in). Not in production yet.
+  for `email.sync.reset` and `email.sync.lost` (all opt-in). `$summary` of the
+  first is the new message as a list shows it, for a webhook added with
+  `email_summary`. Not in production yet.
 
 ## 1.21.0 (2026-12-23)
 

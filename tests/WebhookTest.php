@@ -456,7 +456,7 @@ final class WebhookTest extends TestCase
         $this->fakeRuntime(); // any runtime call would fail the test
         Event::fake();
         $change = ['provider_message_id' => 'AAk', 'change_version' => 'v1', 'changed_at' => '2026-12-24T10:15:00.000Z'];
-        $state = ['thread_id' => 'thr', 'received_at' => '2026-12-24T10:14:54.000Z', 'is_read' => false];
+        $state = ['thread_id' => 'thr', 'received_at' => '2026-12-24T10:14:54.000Z', 'is_read' => false, 'summary' => ['subject' => 'Hi']];
         $received = self::emailBody('email.message.received', $change + $state);
         $this->deliver($received)->assertOk();
         $this->deliver($received)->assertOk(); // redelivery, same delivery_id
@@ -472,10 +472,11 @@ final class WebhookTest extends TestCase
             && $e->threadId === 'thr'
             && $e->receivedAt === '2026-12-24T10:14:54.000Z'
             && $e->isRead === false
+            && $e->summary === ['subject' => 'Hi']
             && $e->providerKey === 'microsoft-mail'
             && $e->providerAccountId === 'org:person');
         Event::assertDispatched(EmailMessageChanged::class, fn(EmailMessageChanged $e) => $e->change === 'removed'
-            && $e->threadId === null && $e->receivedAt === null && $e->isRead === null);
+            && $e->threadId === null && $e->receivedAt === null && $e->isRead === null && $e->summary === null);
         Event::assertNotDispatched(EmailSyncInterrupted::class);
     }
 

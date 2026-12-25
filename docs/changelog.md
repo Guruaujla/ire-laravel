@@ -1079,6 +1079,11 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Meetings API](meetings.html) and [Calendar API](calendar.html): creating,
+  changing, ending or deleting a meeting or an event will finish sooner. In our
+  tests the middle time went from about 6 seconds to about 4. Requests, answers
+  and error codes stay the same, except for the repeated `idempotency_key` of a
+  meeting described below.
 - [Meetings API](meetings.html#after-the-meeting): the recordings answer becomes
   `final: true` 24 hours after the scheduled end of a meeting nobody ended
   through the API, so you can stop checking it. Until now it could stay open for

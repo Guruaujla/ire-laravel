@@ -845,9 +845,11 @@ the provider did not say. `email.message.removed`
 - **Order by `changed_at`**, the time the runtime read the message. Deliveries can
   arrive out of order: ignore an event older than what you hold for that message.
 - **`change_version` is for equality only.** When it is the one you hold, there is
-  nothing to read. It is normally the value a list or a read gives, but not after
-  `removed`. It can come back when a message is read, marked unread and read
-  again.
+  nothing to read. It is the value a list or a read gives, except after `removed`
+  and when only the read state changed: Outlook then reports nothing else
+  (`thread_id` and `received_at` are `null`), and the value is of its own. Take
+  `is_read` from the event. The value can come back when a message is read,
+  marked unread and read again.
 - **Events can repeat.** `received` comes again for a message that left the Inbox
   and came back, and now and then for one you know, most often while the mailbox
   is followed for the first time. `updated` can come for a state you hold. Match

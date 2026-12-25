@@ -455,6 +455,14 @@ A write is sent to the PBX at most once.
   doubt. Creating DIDs and IVRs (FusionPBX) or queues (PBXware) therefore
   also needs read permission on them.
 
+### Writes on the same object
+
+- To replace an object, wait for the final answer of the delete before you
+  create the same number or name again. Sent at the same moment, the two can
+  run in the wrong order, and the new object can be missing.
+- The same holds for a create that you follow with an update or delete: use the
+  `result.id` of the finished create.
+
 ### Webhook when a write finishes
 
 Every write is a sync job, so a [webhook](webhooks.html#syncjob) that
@@ -609,7 +617,7 @@ A write's `error.code` once it ran (`status` `failed`):
 | Code | What happened |
 |---|---|
 | `telephony.outcome_unknown` | The answer was lost. Send the same request with the same key |
-| `telephony.write_not_started` | Nothing reached the PBX (a check before the write kept failing). Send the same request with the same key: it is sent once |
+| `telephony.write_not_started` | Nothing reached the PBX (a check before the write kept failing, or the write waited more than 30 minutes to be sent). If you have not changed the object since, send the same request with the same key: it is sent once, as the newest write |
 | `telephony.outcome_unverifiable` | An update may have applied but cannot be read back (it sets a password or PIN, or the read kept failing). Send it again with a new key |
 | `telephony.write_unrecorded` | The write may have reached the PBX but the runtime could not record it (`may_have_been_sent` is true). Check the PBX before sending anything again; the key is closed |
 | `telephony.partially_applied` | The object exists (`error.id`) but `error.fields` were not stored; update `error.id` to finish it |

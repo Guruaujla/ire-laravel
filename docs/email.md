@@ -622,8 +622,9 @@ file = email.download_attachment(tenant_id, connection_id, message_id, attachmen
   first). Pages of a long conversation are not in order among themselves: read
   them all, then sort by `received_at`.
 - Drafts are never listed.
-- `change_version` changes whenever the message changes (for example when it
-  is read). Compare it for equality to see whether your copy is current.
+- `change_version` changes when the message changes, its read state included.
+  Marking a message unread again can give an earlier value back. Compare it for
+  equality to see whether your copy is current.
 - `folder` on a message is where it is now: `inbox`, `sent` or `other`.
 - To load older mail into your app, walk the pages in your own background job,
   a page at a time, and honor `Retry-After`.

@@ -1133,6 +1133,13 @@ made; each reached production with the next release after it.
   `admin_consent_url`, the page where a customer's administrator approves the
   app; a connect can fail with `reason` `admin_consent_required`; finished
   sends can end `email.send_as_denied` or `email.mailbox_unavailable`.
+- [Email API](email.html#read-a-mailbox), Outlook connections: list the
+  messages of a mailbox, read one with its body, and download its attachments.
+  `operations_enabled` in `GET /v1/email/providers` can list `message.read`;
+  `enabled` still means sending is on. New error codes
+  `email.reading_unsupported` and `email.attachment_not_downloadable`. The
+  PHP, TypeScript and Python SDKs get `messages()`, `message()` and `downloadAttachment()` (Python
+  `download_attachment()`).
 - [Meetings API](meetings.html#help-text-for-your-customers): a Microsoft Teams
   connect that needs an administrator's approval ends with `reason`
   `admin_consent_required` instead of `access_denied` or `provider_error`.

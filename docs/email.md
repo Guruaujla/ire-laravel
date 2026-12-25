@@ -24,8 +24,12 @@ Not available yet:
   ([Send email from Outlook](#send-email-from-outlook)), but production does
   not accept `microsoft-mail` yet: show its connect button only when the
   provider is `enabled`.
-- Reading mail, new-mail webhooks and bounce detection are not available yet
-  (for Gmail or any other provider).
+- [Reading a mailbox](#read-a-mailbox) is coming next, for Outlook. Read only
+  connections whose `granted_capabilities.read` is true, and only while the
+  provider's `operations_enabled` lists `message.read`. Gmail mailboxes cannot
+  be read yet.
+- New-mail webhooks, marking a message as read and bounce detection are not
+  available yet.
 
 > **Google Testing mode.** Until Google finishes verifying the send
 > permission, the Google app behind Gmail connections is in Testing mode:
@@ -196,7 +200,8 @@ What differs from Gmail:
 The runtime asks Microsoft for permission to sign the person in, read their
 name and address, send mail, and create the draft each send starts from
 (`Mail.ReadWrite`). Microsoft has no smaller permission for creating a draft.
-The runtime does not read the person's other messages.
+The same permission lets your app [read the mailbox](#read-a-mailbox). The
+runtime reads it only when your app asks, and stores nothing it reads.
 
 Disconnecting deletes the runtime's tokens. The app stays listed at
 myapps.microsoft.com until the person or their administrator removes it.
@@ -345,7 +350,7 @@ Each provider in `GET /v1/email/providers` has:
 |---|---|
 | `send` | `message.send` is supported |
 | `send_mode` | `at_most_once`: a send whose answer was lost is never sent again by the runtime. `safe`: a lost send is found again before any retry |
-| `read` | The mailbox's messages can be read (later release) |
+| `read` | The mailbox's messages can be read (see [Read a mailbox](#read-a-mailbox)) |
 | `push` | New mail is pushed as webhooks (later release) |
 | `reply` | A reply can join the conversation in the sender's mailbox |
 | `reply_threading` | `provider`: a reply joins the sender's provider thread (`reply.thread_id`, or a reply to a message sent here). `headers_only`: replies thread by `In-Reply-To`/`References` only |
@@ -362,7 +367,7 @@ false, `personal_accounts` true, `max_recipients` 500, `max_message_bytes`
 35,000,000 (Gmail's 35 MB) and `max_attachment_bytes` 25,528,989 (about
 25 MB, Gmail's attachment size).
 
-Outlook: the same, except `reply_threading` `headers_only` and
+Outlook: the same, except `read` true, `reply_threading` `headers_only` and
 `personal_accounts` false. Its provider entry also has
 `admin_consent_url` (null for Gmail).
 
@@ -523,12 +528,16 @@ thread).
   `reply.internet_message_id`, or its `provider_message_id` as
   `reply.provider_message_id`. The runtime fills in the whole `References`
   chain and joins the same thread in the sender's mailbox.
-- **Replying to a customer's reply** (your app cannot read mail yet): reply
-  to your own sent message instead. Pass its `provider_message_id` as
+- **Replying to a message you read here** (see [Read a mailbox](#read-a-mailbox)):
+  pass its `internet_message_id` as `reply.internet_message_id` and its
+  `references` as `reply.references`, send to its `reply_to` (or `from` when
+  that is empty), and keep the subject `Re: …`.
+- **Replying to a customer's reply when the mailbox cannot be read** (Gmail):
+  reply to your own sent message instead. Pass its `provider_message_id` as
   `reply.provider_message_id` and keep the subject `Re: …`. The reply joins
   the same conversation in the sender's mailbox and in the customer's mail
   app.
-- **Replying to a message you received** (when you have its headers): pass its Message-ID header as
+- **Replying to a message you received another way** (when you have its headers): pass its Message-ID header as
   `reply.internet_message_id`, its `References` header ids as
   `reply.references` (oldest first, at most 20), and, to join the sender's
   thread, its provider thread id as `reply.thread_id`. Without
@@ -540,6 +549,117 @@ thread).
   is returned in `fields_ignored`. So is `reply.thread_id` on Outlook.
 - After the 90-day content removal, a reply to that message still threads,
   with `References` holding only that message's own Message-ID.
+
+## Read a mailbox
+
+Three requests read a connected mailbox, live from the provider. Nothing they
+return is stored by the runtime. Coming next, for Outlook only.
+
+| Request | Answer |
+|---|---|
+| `GET /v1/email/connections/{connection_id}/messages` | A page of messages, newest first |
+| `GET /v1/email/connections/{connection_id}/messages/{message_id}` | One message with its body and attachment list |
+| `GET /v1/email/connections/{connection_id}/messages/{message_id}/attachments/{attachment_id}` | The file's bytes |
+
+All take `tenant_id` in the query. Check `granted_capabilities.read` on the
+connection first: false means the person must reconnect and allow it.
+
+```php
+$page = $email->messages($tenantId, $connectionId, ['unread' => true]);
+foreach ($page['messages'] as $summary) {
+    $message = $email->message($tenantId, $connectionId, $summary['provider_message_id'])['message'];
+}
+// The next page, with the same query:
+$page = $email->messages($tenantId, $connectionId, ['unread' => true, 'cursor' => $page['next_cursor']]);
+
+$file = $email->downloadAttachment($tenantId, $connectionId, $messageId, $attachmentId);
+```
+
+```ts
+const page = await email.messages(tenantId, connectionId, { unread: true });
+const { message } = await email.message(tenantId, connectionId, messageId);
+const file = await email.downloadAttachment(tenantId, connectionId, messageId, attachmentId);
+```
+
+```python
+page = email.messages(tenant_id, connection_id, unread=True)
+message = email.message(tenant_id, connection_id, message_id)["message"]
+file = email.download_attachment(tenant_id, connection_id, message_id, attachment_id)
+```
+
+### List
+
+| Parameter | Meaning |
+|---|---|
+| `folder` | `inbox` (the default) or `sent` |
+| `thread_id` | Every message of one conversation, received and sent, instead of a folder. Deleted and junk mail is left out. Not with `folder`, `q`, `unread` or `received_*` |
+| `received_after`, `received_before` | ISO 8601 with an offset. From (included) and until (not included) |
+| `unread` | `true`: only messages not read yet |
+| `q` | Search text, up to 255 characters, passed to the provider's own search in the folder. Results come in the provider's order. Not with `unread` or `received_*` |
+| `include` | `body`: each message carries its full body |
+| `limit` | 1 to 100, default 50. With `include=body`: 1 to 20, default 20 |
+| `cursor` | The previous page's `next_cursor`, with the same query |
+
+- A bad parameter answers `400 request.validation_failed`; `errors` names it.
+  For `query.cursor`, start the list again without `cursor`: it belongs to
+  another query, or the provider no longer accepts it. When it names only
+  `query`, `message` says why: a parameter this API does not know or that was
+  sent twice, or a search or filter the provider refused.
+- Read until `next_cursor` is `null`. A page can hold fewer messages than you
+  asked for, or none, and still have a next page.
+- New mail can arrive between two pages, so the same message can appear twice:
+  match on `provider_message_id`, which stays the same when a message moves to
+  another folder. When a message is deleted or moved between two pages, one
+  message can be missed: list the newest pages again from time to time.
+- With `thread_id`, only the messages within one page are in order (newest
+  first). Pages of a long conversation are not in order among themselves: read
+  them all, then sort by `received_at`.
+- Drafts are never listed.
+- `change_version` changes whenever the message changes (for example when it
+  is read). Compare it for equality to see whether your copy is current.
+- `folder` on a message is where it is now: `inbox`, `sent` or `other`.
+- To load older mail into your app, walk the pages in your own background job,
+  a page at a time, and honor `Retry-After`.
+
+### One message
+
+- `body` has `html` and `text`. The provider keeps one format per message, so
+  one of the two is `null`.
+- **The HTML is exactly what the sender wrote. Sanitise it, and show it in a
+  sandboxed frame.** It can load remote pictures that tell the sender it was
+  opened.
+- `body_truncated` true: the body was longer than 2 MB and was cut. In a list
+  with `include=body` both formats are `null` when the page was too large: read
+  that message on its own.
+- Reading a message does not mark it as read.
+- `attachments` has `attachment_id`, `kind`, `filename`, `content_type`,
+  `size_bytes`, `is_inline` and `content_id`. Only `kind` `file` can be
+  downloaded; `item` is an attached message or event and `link` a cloud file.
+  For a picture inside the HTML (`<img src="cid:logo">`), download the
+  attachment whose `content_id` is `logo`.
+
+### Attachments
+
+- The bytes are streamed, with the sender's file name in
+  `Content-Disposition`. The name and type come from the sender: scan or treat
+  the file as untrusted, and do not open it in your own origin.
+- A download is cut after 15 minutes, 100 MiB, or 30 seconds without data. A
+  cut download ends with an error, never as a short file.
+- An `attachment_id` can stop working. On `404 email.message_not_found`, read
+  the message again and use the `attachment_id` it gives now.
+- At most 2 downloads of one mailbox run at once. A third answers
+  `429 email.rate_limited` with `Retry-After`.
+
+### Pace
+
+Read one mailbox one request at a time. Requests for the same mailbox run one
+after another: up to 4 wait their turn for at most 2 seconds, and the rest
+answer `429 email.rate_limited` with `Retry-After`. Different mailboxes do not
+wait for each other. A mailbox also takes a burst of 20 provider reads, then 10
+a second; a list is usually one, a message or a download two. A download gives
+up its turn as soon as the file starts, so a long one does not hold up other
+reads. Reads do not use up the mailbox's sending pace. To fill a list with bodies, use `include=body`
+rather than one request per message.
 
 ## Limits
 
@@ -720,19 +840,19 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
 | `email.provider_limit` | - | yes | no | `review_and_resubmit` | The mailbox reached the provider's daily sending limit, or the app's provider project ran out of daily quota. Nothing was sent. When the provider said when sending is allowed again, the error message ends with "Retry after <time>." | Send again after the limit resets, with a new external_ref and retry_of. |
 | `email.provider_rate_limited` | - | yes | no | `review_and_resubmit` | The provider throttled the mailbox's sending rate, or the mailbox stayed over the runtime's per-mailbox pace for longer than the runtime keeps retrying (30 minutes). Nothing was sent. | Send again later with a new external_ref and retry_of; spread sends from one mailbox. |
 | `email.reconnect_required` | - | yes | no | `fix_setup` | The provider refused the connection's sign-in (it expired or was revoked). Nothing was sent. | Ask the person to reconnect their mailbox, then send with a new external_ref and retry_of. |
-| `email.insufficient_scopes` | 403 | yes | no | `fix_setup` | The person did not allow sending email when they connected. Nothing was sent. | Ask the person to reconnect and leave every box ticked. |
+| `email.insufficient_scopes` | 403 | yes | no | `fix_setup` | The person did not allow this (sending email, or reading the mailbox) when they connected, or their organisation took the permission away. Nothing was sent. | Ask the person to reconnect and leave every box ticked. |
 | `email.admin_blocked` | - | yes | no | `fix_setup` | The mailbox's organisation (for example a Google Workspace admin policy) does not allow this app. Nothing was sent. | Ask the organisation's admin to allow the app, then send with retry_of. |
 | `email.send_as_denied` | - | yes | no | `review_and_resubmit` | The mailbox may not send from the address in from.email (it has no send-as right for it). Nothing was sent. | Leave from.email out, or ask the organisation's admin for the send-as right, then send with a new external_ref and retry_of. |
-| `email.mailbox_unavailable` | - | yes | no | `fix_setup` | The connected account has no mailbox the provider's API can use (for example no Exchange Online licence, or a mailbox still on the customer's own server). Nothing was sent. | Ask the customer's admin to give the account a Microsoft 365 mailbox, or connect another account, then send with retry_of. |
+| `email.mailbox_unavailable` | 409 | yes | no | `fix_setup` | The connected account has no mailbox the provider's API can use (for example no Exchange Online licence, or a mailbox still on the customer's own server). Nothing was sent. | Ask the customer's admin to give the account a Microsoft 365 mailbox, or connect another account, then send with retry_of (or read again). |
 | `email.connection_not_active` | 409 | yes | no | `fix_setup` | The mailbox connection is not connected, or now signs in as a different account. Nothing was sent. | Ask the person to reconnect their mailbox. |
-| `email.operation_disabled` | 403 | yes | no | `ask_operator` | Sending email is switched off for this provider. Nothing was sent. | Contact support. |
+| `email.operation_disabled` | 403 | yes | no | `ask_operator` | This operation (sending email, or reading mailboxes) is switched off for this provider. Nothing was sent. | Contact support. |
 | `email.not_admitted` | 409 | yes | no | `review_and_resubmit` | The message was recorded but never queued for sending (its send was refused for good, or not retried within 24 hours). Nothing was sent. A same-key retry answers it as 409. | Send it with a new external_ref and retry_of. |
 | `email.provider_error` | - | yes | no | `review_and_resubmit` | The send failed for a reason with no code of its own. Nothing was sent. provider_detail has the runtime's reason. | Send it again with a new external_ref and retry_of; contact support if it repeats. |
 | `email.connection_not_found` | 404 | no | no | `fix_request` | No mailbox connection with this id for the tenant. | Check connection_id against GET /v1/email/providers. |
 | `email.provider_not_enabled` | 403 | no | no | `fix_setup` | Your app is not set up for this email provider. | Enable the provider for your app in the developer portal. |
-| `email.provider_unavailable` | 503 | no | no | `retry_same_request` | The provider or the runtime was briefly unavailable. Nothing was sent. | Retry with the same idempotency_key. |
+| `email.provider_unavailable` | 503 | no | no | `retry_same_request` | The provider or the runtime was briefly unavailable. Nothing was sent. | Retry the same request (a send with the same idempotency_key). |
 | `email.state_unavailable` | 503 | no | no | `retry_same_request` | The runtime could not read or record the operation. | Retry with the same idempotency_key. |
-| `email.rate_limited` | 429 | no | no | `retry_same_request` | Too many requests. | Wait for Retry-After, then retry with the same idempotency_key. |
+| `email.rate_limited` | 429 | no | no | `retry_same_request` | Too many requests. | Wait for Retry-After, then retry the same request (a send with the same idempotency_key). |
 | `email.idempotency_conflict` | 409 | no | no | `fix_request` | This idempotency_key was already used for a different request. | Use a new idempotency_key for a different message. |
 | `email.external_ref_used` | 409 | no | no | `fix_request` | This external_ref was already sent on this connection. | To send it again, use a new external_ref and name the old one in retry_of. |
 | `email.retry_of_not_found` | 404 | no | no | `fix_request` | retry_of names no message sent on this connection. | Check retry_of. |
@@ -742,11 +862,13 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
 | `email.message_too_large` | 413 | no | no | `fix_request` | The message as sent (headers, bodies and attachments after base64 encoding) is larger than this provider accepts (max_message_bytes). Nothing was stored. | Send fewer or smaller attachments, or a link to the file instead. |
 | `email.attachment_not_found` | 409 | no | no | `fix_request` | An attachment_ref is not an upload on this connection, has expired (24 hours after the upload), or did not finish uploading. Nothing was stored. | Upload the file again with POST /v1/email/attachments and use the new attachment_ref. |
 | `email.attachments_unsupported` | 409 | no | no | `fix_request` | This connection's provider does not send attachments (capabilities.attachments is false). | Send the message without attachments, or a link to the file instead. |
-| `email.attachment_too_large` | 413 | no | no | `fix_request` | The upload is larger than one message of this provider can carry (max_attachment_bytes). Nothing was stored. | Send a smaller file, or a link to the file instead. |
+| `email.attachment_too_large` | 413 | no | no | `fix_request` | The upload is larger than one message of this provider can carry (max_attachment_bytes), or the received file is larger than one download may be (100 MiB). Nothing was stored. | Send a smaller file, or a link to the file instead. Open a received file this large in the mailbox itself. |
 | `email.attachment_length_required` | 411 | no | no | `fix_request` | The upload had no Content-Length header. | Send the file's bytes as the request body with Content-Length (the SDK does this). |
 | `email.admission_refused` | 409 | no | no | `ask_operator` | The runtime refused to queue the send for a reason with no code of its own. Nothing was sent; the message stays recorded and is ended email.not_admitted after 24 hours. | Contact support with the request_id. |
 | `email.operation_not_found` | 404 | no | no | `fix_request` | No email operation with this job id for the tenant. | Check job_id and tenant_id. |
-| `email.message_not_found` | 404 | no | no | `fix_request` | No message with this external_ref on this connection for the tenant. | Check external_ref and connection_id. |
+| `email.message_not_found` | 404 | no | no | `fix_request` | No message with this external_ref on this connection for the tenant; or, when reading a mailbox, no message or attachment with this id (it may have been deleted). | Check the ids. A message you listed earlier that is now gone was deleted. |
+| `email.reading_unsupported` | 409 | no | no | `fix_request` | This connection's provider does not let the runtime read the mailbox (capabilities.read is false). | Read only connections whose capabilities.read is true. |
+| `email.attachment_not_downloadable` | 409 | no | no | `fix_request` | The attachment has no file to download: it is an attached message or event (kind item) or a link to a cloud file (kind link). | Download only attachments whose kind is file. |
 
 ## Privacy and retention
 
@@ -758,6 +880,7 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
   90 days after the mailbox was disconnected; ids and status stay. After
   that, `sent()` answers `content_removed: true` with the subject, addresses
   and attachments `null`.
+- Mail your app [reads](#read-a-mailbox) passes through and is not stored.
 - Logs and the activity feed never contain a subject, body or address.
 - On request, support can remove a tenant's stored message content at once.
   Uploaded file bytes are removed within 24 hours of that request.
@@ -773,6 +896,7 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
 | Attachments (`uploadAttachment()`, `uploadAttachmentFile()`) | 1.17.0 or later | 0.2.0 or later |
 | `connectResult()` (signed connect outcome) | 1.17.0 or later | 0.2.0 or later |
 | Outlook (`microsoft-mail`) | the next release after 1.21.0 | 0.2.0 or later |
+| Reading a mailbox (`messages()`, `message()`, `downloadAttachment()`) | the next release after 1.21.0 | 0.2.0 or later |
 
 With an older SDK, call the endpoint directly with a signed request. The
 TypeScript SDK has no `uploadAttachmentFile()` (it runs in browsers and

@@ -1103,6 +1103,11 @@ made; each reached production with the next release after it.
   `409 meetings.provider_error` (`provider_detail` `connection.read_only`).
   Nothing is sent twice, and a new key on a read-only connection is still
   refused. This arrives when faster meeting changes are switched on.
+- [Calendar API](calendar.html) and [Meetings API](meetings.html): the same
+  request sent twice at the same moment (same `idempotency_key`, same body)
+  always gets the same operation. Today the second call can be refused, for
+  example with `409 calendar.event_busy` or `409 meetings.update_in_progress`.
+  Nothing was sent twice before either.
 - [PBX API](telephony.html#writes): `POST` and `PATCH` requests will also take
   `tenant_id` and `idempotency_key` in the JSON body, like the other APIs. The
   `tenant_id` query parameter and the `Idempotency-Key` header keep working.

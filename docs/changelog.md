@@ -1171,3 +1171,8 @@ made; each reached production with the next release after it.
   `connection.health_changed` constants.
 - [Context API](context.html): the TypeScript and Python SDKs (merged, not yet
   published) get a `Context` client.
+- [Accounting API](accounting-operations.html#errors), QuickBooks: a new job
+  error `accounting.write_not_applied`. Support can now check a write that had
+  no confirmed result and end it as not applied; send the change again under a
+  new id. Before, it stayed `accounting.write_uncertain`. The decision tables
+  of all SDKs know it.

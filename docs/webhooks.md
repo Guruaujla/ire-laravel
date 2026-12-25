@@ -43,8 +43,9 @@ Owners add webhooks on the app page in the Console (**Webhooks**):
   [`accounting.mapping.ready`](#accountingmappingready) and the opt-in
   [`connection.health_changed`](#connectionhealth_changed) and
   [`context.index.ready`](#contextindexready),
-  [`context.record.changed`](#contextrecordchanged) and
-  [`context.record.created`](#contextrecordcreated) are offered but not
+  [`context.record.changed`](#contextrecordchanged),
+  [`context.record.created`](#contextrecordcreated) and the opt-in
+  `shipping.*` events (not sent yet) are offered but not
   ticked. The reserved `sync_job.failed` is not offered.
 
 A webhook with **no filter** (every event type except the explicit-only ones,
@@ -53,7 +54,10 @@ registered without an event list through the Console's API, carried over by an
 import from the Sandbox, or set up by the runtime team. The Console shows its events as "All events except
 accounting.document.status_changed, connection.connected,
 connection.reconnect_required, connection.disconnected, meeting.artifacts_ready,
-accounting.mapping.ready, connection.health_changed, context.index.ready, context.record.changed, context.record.created".
+accounting.mapping.ready, connection.health_changed, context.index.ready, context.record.changed, context.record.created,
+shipping.shipment.created, shipping.shipment.failed, shipping.shipment.uncertain,
+shipping.shipment.voided, shipping.shipment.void_uncertain, shipping.shipment.void_failed,
+shipping.shipment.duplicate_found, shipping.tracking.updated".
 
 An app can have up to 5 webhooks that are active or paused. The page shows the signing **secret** once, in
 the `.env` block (`INTEGRATION_RUNTIME_WEBHOOK_SECRET`). It is 32 random bytes
@@ -165,17 +169,25 @@ receiver then answers `200` and fires `WebhookReceived`. From Laravel package
 | `context.index.ready` | A connection's customer lookup index finished building: [`POST /v1/context/lookups`](#contextindexready) now answers for it. | **No: explicit-only** |
 | `context.record.changed` | A customer your app [watches](context.md#watches) changed in the accounting system. | **No: explicit-only** |
 | `context.record.created` | A [customer was added](context.md#new-customers) in the accounting system. | **No: explicit-only** |
+| `shipping.shipment.created` | **Not sent yet**: the Shipping API is not released. A label was bought, also when that is only found out later. | **No: explicit-only** |
+| `shipping.shipment.failed` | **Not sent yet**: the Shipping API is not released. The carrier made nothing. Correct the cause and create a new shipment. | **No: explicit-only** |
+| `shipping.shipment.uncertain` | **Not sent yet**: the Shipping API is not released. The carrier's answer was lost, so the shipment may exist. It is never sent again automatically. | **No: explicit-only** |
+| `shipping.shipment.voided` | **Not sent yet**: the Shipping API is not released. The carrier confirmed a void, or a lost shipment was found already voided. | **No: explicit-only** |
+| `shipping.shipment.void_uncertain` | **Not sent yet**: the Shipping API is not released. The answer to a void was lost. You may ask for the void again. | **No: explicit-only** |
+| `shipping.shipment.void_failed` | **Not sent yet**: the Shipping API is not released. The carrier refused a void: the label is still valid. | **No: explicit-only** |
+| `shipping.shipment.duplicate_found` | **Not sent yet**: the Shipping API is not released. A lost shipment was made after all, after you created another in its place. | **No: explicit-only** |
+| `shipping.tracking.updated` | **Not sent yet**: the Shipping API is not released. A shipment's tracking status or delivery time changed, or a parcel's status. | **No: explicit-only** |
 | `webhook.test` | An owner sent a [test event](#send-a-test-event) to this one webhook. **Not subscribable**: not offered in the Console and refused at registration. | **No: never subscribed** |
 
 **Explicit-only.** `accounting.document.status_changed`, the three
 `connection.*` status events, `connection.health_changed`,
 `meeting.artifacts_ready`, `accounting.mapping.ready`, `context.index.ready`,
-`context.record.changed` and `context.record.created` are sent only to webhooks whose event list names them. A
+`context.record.changed`, `context.record.created` and the `shipping.*` events are sent only to webhooks whose event list names them. A
 webhook with no filter never receives them, so adding them did not change what
 existing receivers get. The Console ticks `accounting.document.status_changed`
 by default for a new webhook; the `connection.*` events,
 `meeting.artifacts_ready`, `accounting.mapping.ready`, `context.index.ready`,
-`context.record.changed` and `context.record.created` are opt-in.
+`context.record.changed`, `context.record.created` and the `shipping.*` events are opt-in.
 
 A webhook with no filter receives every other event type, and may receive event
 types added in a later release. Verify the signature, then answer `2xx` and

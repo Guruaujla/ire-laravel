@@ -1113,6 +1113,11 @@ made; each reached production with the next release after it.
   `tenant_id` query parameter and the `Idempotency-Key` header keep working.
 - [Calendar API](calendar.html#read-events): the calendar and event lists will
   also take `limit` (1 to 100), like the other APIs. `page_size` keeps working.
+- [Calendar API](calendar.html): the person's permission will be checked once
+  more right before a change is sent to Google. A change accepted just before
+  the person took the permission away will end with
+  `calendar.insufficient_scopes` or `calendar.reconnect_required`, and nothing
+  is sent. This arrives when faster calendar changes are switched on.
 - PHP, TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. The TypeScript and
   Python SDKs gain `Calendar` and `Meetings`.

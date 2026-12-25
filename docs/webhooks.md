@@ -88,8 +88,9 @@ to events that occur while it is paused depends on the event:
 
 The page also lists recent deliveries for a customer, with their status
 (`pending`, `enqueued`, `delivered`, `dead_lettered` or `skipped`), attempt
-count, last HTTP status, failure code (see [Failure codes](#failure-codes)) and
-how many times an owner redelivered it (see
+count, last HTTP status, failure code (see [Failure codes](#failure-codes)), the
+time of the next attempt when the delivery waits for one, and how many times an
+owner redelivered it (see
 [Redeliver a failed delivery](#redeliver-a-failed-delivery)).
 
 A `delivered` delivery, and a `skipped` one that cannot be redelivered, is
@@ -223,6 +224,7 @@ bytes.
       "external_object_id": "1042",
       "attempt_count": 1,
       "last_error_code": null,
+      "recovery": null,
       "created_at": "2026-08-02T14:31:02.118Z",
       "completed_at": "2026-08-02T14:31:07.482Z"
     }
@@ -243,6 +245,7 @@ bytes.
 | `external_object_id` | string or null | The provider's id, when the job linked one. Often null: read ids from the job's `result`. |
 | `attempt_count` | integer | Job attempts, not webhook attempts. |
 | `last_error_code` | string or null | The job's error code (see [below](#error-code-of-a-finished-job)). No free-text error message is ever sent. |
+| `recovery` | string or null | What to do about a job that ended without success (see [below](#what-to-do-about-a-failed-job)). `null` for a job that succeeded or was resolved. |
 | `created_at` | ISO-8601 UTC | When the job was created. |
 | `completed_at` | ISO-8601 UTC or null | When the job reached its terminal state. |
 
@@ -269,6 +272,29 @@ API and act on its `error.code`.
 A code you do not know means stop: the write may have been applied. Do not send
 it again under a new key; read the operation first, or ask support with the job
 id.
+
+#### What to do about a failed job
+
+`recovery` is the same on this webhook, on `GET /v1/sync-jobs/{id}` and in the
+job list. It uses the words of a problem's `decision`, read for a job that is
+over. The job's first idempotency key only returns the same finished job, so
+sending again always means a **new** idempotency key, unless the table says
+otherwise.
+
+| `recovery` | What to do |
+| --- | --- |
+| `fix_request` | Nothing was written. Correct the request and send it again. When support ended the write as never applied, or it was abandoned (the job code ends in `not_written` or `abandoned`; the accounting API can say `accounting.write_not_applied`), the correction is a new record or change id. |
+| `review_and_resubmit` | Refresh the record, check it, then send it again with the **same** record id (`erp_id` or `internal_object_id`). If a write did go out, the runtime finds it by that id instead of writing twice. |
+| `fix_setup` | Nothing was written. Change the connection, mapping or setting first, then send it again with the **same** record id. |
+| `fix_credentials` | Correct your API credentials first, then send it again. |
+| `ask_operator` | Contact support. Sending it again gets the same answer. |
+| `do_not_sync` | The provider or the connection cannot take this record. Keep it in your system only. |
+| `retry_same_request` | A telephony write or a context lookup. Send it again unchanged; a telephony write under its **first** `Idempotency-Key` (read its `error.may_have_been_sent` first). |
+| `stop_and_reconcile` | The write may be in the provider. Do not send it again under any key before someone has checked. |
+
+Treat a value you do not know as `stop_and_reconcile`. For the write of a family
+API (accounting, calendar, email, meetings, telephony), that API's own
+`error.code` says more than `recovery`.
 
 ### `quickbooks.transaction.status_changed`
 
@@ -851,7 +877,7 @@ arrives, or when a read shows `status === "connected"`.
 | `X-IR-Delivery-Id` | **no** | Copy of `delivery_id`. |
 | `X-IR-Event-Id` | **no** | Copy of `event_id`. |
 | `X-IR-Event-Type` | **no** | Copy of `event_type`. |
-| `X-IR-Attempt` | **no** | 1-based attempt number (at most 5). Restarts at 1 on an owner [redelivery](#redeliver-a-failed-delivery). Not in the body. |
+| `X-IR-Attempt` | **no** | 1-based attempt number (at most 12). Restarts at 1 on an owner [redelivery](#redeliver-a-failed-delivery). Not in the body. |
 | `X-IR-Correlation-Id` | no | Present when the event carries one. For support requests. |
 | `Content-Type` | no | `application/json` |
 | `Accept` | no | `application/json` |
@@ -970,13 +996,33 @@ and never reads `Retry-After`.
 | no answer in 10 s | Retried (`timeout`). |
 | connection error | Retried (`network_error`). |
 
-A delivery gets at most **5 attempts**. After a retryable failure the next
-attempt waits 60, 120, 240, then 480 seconds, so the last attempt is about
-15 minutes after the first. After the fifth failure the delivery is
-`dead_lettered` with `attempts_exhausted`. Retries ride a queue that allows each
-message at most 5 retries; in the rare case the queue gives up first, the
-delivery ends as `cf_retries_exhausted`. Delays can be longer than listed,
-never shorter.
+A delivery gets at most **12 attempts**. After a retryable failure the next
+attempt waits:
+
+| After attempt | Wait |
+| --- | --- |
+| 1 | 1 minute |
+| 2 | 2 minutes |
+| 3 | 4 minutes |
+| 4 | 8 minutes |
+| 5 | 15 minutes |
+| 6 | 30 minutes |
+| 7 | 1 hour |
+| 8 | 2 hours |
+| 9 | 4 hours |
+| 10 | 8 hours |
+| 11 | 8 hours |
+
+The last attempt is about **24 hours** after the first. After it fails, the
+delivery is `dead_lettered` with `attempts_exhausted`. From the fifth failure
+on, the delivery shows as `pending` between attempts, with its last failure code
+and the time of the next attempt. Once your receiver works again you don't have
+to wait: [redeliver it](#redeliver-a-failed-delivery). Delays can be longer than
+listed, never shorter.
+
+A [test event](#send-a-test-event) gets the first 5 attempts only, about
+15 minutes. In the rare case that the queue gives up on a message first, the
+delivery ends as `cf_retries_exhausted`.
 
 ### When a webhook keeps failing
 
@@ -986,8 +1032,10 @@ one webhook, the runtime marks that webhook as failing:
 - The Console shows a banner on the app page and **Failing** next to the webhook.
 - The developer MCP tool `list_webhooks` returns `failing: true` for it.
 
-The webhook is **not paused**. New events are still sent, and each one that fails
-ends as `dead_lettered`. The mark clears when your server accepts a delivery,
+A delivery counts when its first 5 attempts have failed, about 15 minutes after
+the first one, or as soon as it is `dead_lettered`.
+
+The webhook is **not paused**. New events are still sent and retried as above. The mark clears when your server accepts a delivery,
 a [test event](#send-a-test-event) included. Then
 [redeliver](#redeliver-a-failed-delivery) the events you missed. If you no longer
 use the webhook, revoke it.
@@ -1005,8 +1053,8 @@ use the webhook, revoke it.
 
 ## Redeliver a failed delivery
 
-When a delivery is `dead_lettered`, an owner can fix the receiver and then
-click **Redeliver** on that row in the recent deliveries for the customer. The
+When a delivery is `dead_lettered`, or `pending` with a time for its next
+attempt, an owner can fix the receiver and then click **Redeliver** on that row in the recent deliveries for the customer. The
 runtime sends the same delivery again through the normal path:
 
 - **Same `delivery_id` and `event_id`, same body.** The stored body is resent
@@ -1014,10 +1062,11 @@ runtime sends the same delivery again through the normal path:
 - **Fresh signature.** `X-IR-Timestamp`, `X-IR-Nonce` and `X-IR-Signature` are
   new, like on any retry. Verify it the same way.
 - **`X-IR-Attempt` restarts at 1**, and the delivery gets the full
-  [retry schedule](#retries) again (5 attempts).
+  [retry schedule](#retries) again (12 attempts).
 - **At most 5 redeliveries** per delivery. After that the button is gone and the
   runtime answers `developer.redelivery_limit_reached`.
-- **Only `dead_lettered` deliveries.** Any other status answers
+- **Only failed deliveries**: `dead_lettered`, or waiting for the next attempt
+  after the fifth failure. Any other delivery answers
   `developer.delivery_not_redeliverable`; so does a second click while the first
   redelivery is still in flight. One exception: if you pause the webhook (or the
   runtime team locks it) after clicking **Redeliver** but before it is sent, the
@@ -1063,7 +1112,7 @@ The **Webhooks** page shows these on a delivery that did not succeed:
 | `network_error` | DNS, TLS or connection failure. | Yes |
 | `http_4xx` | Your receiver answered another `4xx` (or `1xx`). | No |
 | `http_redirect` | Your receiver answered `3xx`. | No |
-| `attempts_exhausted` | Five attempts failed. | No |
+| `attempts_exhausted` | Twelve attempts failed (five for a test event). | No |
 | `cf_retries_exhausted` | The queue gave up on the message. | No |
 | `receiver_outcome_pending` | Shown on an `enqueued` delivery while an attempt is in progress: the request may be on its way to you and its outcome is not recorded yet. Not a failure on its own. | Pending |
 | `claim_token_missing` | An internal bookkeeping fault left the delivery unable to continue, so it was ended. It may not have been sent. Contact support if you see it. | No |

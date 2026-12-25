@@ -1186,6 +1186,19 @@ made; each reached production with the next release after it.
   `connection.health_changed` constants.
 - [Context API](context.html): the TypeScript and Python SDKs (merged, not yet
   published) get a `Context` client.
+- [Webhooks](webhooks.html#retries): a delivery that keeps failing is tried 12
+  times over about 24 hours, instead of 5 times over 15 minutes. Between the
+  later attempts it shows as `pending` with the time of the next one, and an
+  owner can redeliver it at once. Test events keep 5 attempts.
+- [Failed jobs](webhooks.html#what-to-do-about-a-failed-job): the new field
+  `recovery` says what to do about a job that ended without success. It is on
+  `GET /v1/sync-jobs/{id}`, the job list and the `sync_job.dead_lettered`
+  webhook. The PHP, TypeScript and Python SDKs read it with
+  `SyncJob::recovery()`.
+- Webhooks: a job that ends in the runtime's own recovery paths (for example
+  after its deliveries ran out) now sends its `sync_job.dead_lettered` event,
+  and an event that could not be recorded when the job ended is sent later
+  instead of lost.
 - [Accounting API](accounting-operations.html#errors), QuickBooks: a new job
   error `accounting.write_not_applied`. Support can now check a write that had
   no confirmed result and end it as not applied; send the change again under a

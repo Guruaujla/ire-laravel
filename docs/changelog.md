@@ -1169,6 +1169,12 @@ made; each reached production with the next release after it.
   `email.reading_unsupported` and `email.attachment_not_downloadable`. The
   PHP, TypeScript and Python SDKs get `messages()`, `message()` and `downloadAttachment()` (Python
   `download_attachment()`).
+- [Email API](email.html#new-mail), Outlook connections: five opt-in webhooks,
+  `email.message.received`, `email.message.updated`, `email.message.removed`,
+  `email.sync.reset` and `email.sync.lost`, say what changes in the Inbox. Each
+  connection in `GET /v1/email/providers` gains `sync` (`state`, `push`,
+  `last_synced_at`). The SDKs get the event constants, and Laravel the
+  `EmailMessageChanged` and `EmailSyncInterrupted` events.
 - [Email API](email.html#mark-messages-read-or-unread), Outlook connections:
   mark up to 20 messages read or unread in one request. `capabilities` and
   `granted_capabilities` gain `mark_read`; `operations_enabled` can list

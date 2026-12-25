@@ -24,13 +24,14 @@ Not available yet:
   ([Send email from Outlook](#send-email-from-outlook)), but production does
   not accept `microsoft-mail` yet: show its connect button only when the
   provider is `enabled`.
-- [Reading a mailbox](#read-a-mailbox) is coming next, for Outlook. Read only
-  connections whose `granted_capabilities.read` is true, and only while the
-  provider's `operations_enabled` lists `message.read`. Gmail mailboxes cannot
-  be read yet.
+- [Reading a mailbox](#read-a-mailbox) and [new-mail webhooks](#new-mail) are
+  coming next, for Outlook. Read only connections whose
+  `granted_capabilities.read` is true, and only while the provider's
+  `operations_enabled` lists `message.read`. Gmail mailboxes cannot be read or
+  followed yet.
 - [Marking messages read](#mark-messages-read-or-unread) is coming next, for
   Outlook, while `operations_enabled` lists `message.update`.
-- New-mail webhooks and bounce detection are not available yet.
+- Bounce detection is not available yet.
 
 > **Google Testing mode.** Until Google finishes verifying the send
 > permission, the Google app behind Gmail connections is in Testing mode:
@@ -353,7 +354,7 @@ Each provider in `GET /v1/email/providers` has:
 | `send_mode` | `at_most_once`: a send whose answer was lost is never sent again by the runtime. `safe`: a lost send is found again before any retry |
 | `read` | The mailbox's messages can be read (see [Read a mailbox](#read-a-mailbox)) |
 | `mark_read` | Messages can be marked read or unread (see [Mark messages read or unread](#mark-messages-read-or-unread)) |
-| `push` | New mail is pushed as webhooks (later release) |
+| `push` | New mail is announced as webhooks (see [New mail](#new-mail)) |
 | `reply` | A reply can join the conversation in the sender's mailbox |
 | `reply_threading` | `provider`: a reply joins the sender's provider thread (`reply.thread_id`, or a reply to a message sent here). `headers_only`: replies thread by `In-Reply-To`/`References` only |
 | `attachments` | Attachments can be sent (see [Attachments](#attachments)) |
@@ -369,7 +370,7 @@ Gmail today: `send`, `reply`, `attachments` and `inline_attachments` true,
 35,000,000 (Gmail's 35 MB) and `max_attachment_bytes` 25,528,989 (about
 25 MB, Gmail's attachment size).
 
-Outlook: the same, except `read` and `mark_read` true, `reply_threading` `headers_only` and
+Outlook: the same, except `read`, `mark_read` and `push` true, `reply_threading` `headers_only` and
 `personal_accounts` false. Its provider entry also has
 `admin_consent_url` (null for Gmail).
 
@@ -713,7 +714,8 @@ wait for each other. A mailbox also takes a burst of 20 provider reads, then 10
 a second; a list is usually one, a search, a message or a download two, and marking
 messages counts one for each message. A download gives
 up its turn as soon as the file starts, so a long one does not hold up other
-reads. A send takes the same turn, and one with large attachments can hold it
+reads. The runtime's own look for [new mail](#new-mail) takes part in this pace.
+A send takes the same turn, and one with large attachments can hold it
 for several minutes: reads of that mailbox answer `429` until it is done. Reads
 do not use up the mailbox's sending pace. To fill a list with bodies, use `include=body`
 rather than one request per message.
@@ -810,6 +812,49 @@ The [connection events](webhooks.html#connection) cover mailboxes too:
 the person to reconnect), `connection.connected` and
 `connection.disconnected`. They are sent only to webhooks that list them.
 Laravel fires `ConnectionReconnectRequired` for the first.
+
+### New mail
+
+Coming next, for Outlook only. Your webhook learns when a message arrives in,
+changes in or leaves the Inbox of a connected mailbox. List the five events on
+a webhook; there is nothing else to switch on:
+
+| Event | Do this |
+|---|---|
+| `email.message.received` | [Read the message](#one-message) by its `provider_message_id` and show it |
+| `email.message.updated` | Read it again (`is_read` is in the event) |
+| `email.message.removed` | Take it out of your Inbox view. It may be in another folder |
+| `email.sync.reset` | When `sync.state` is `live` again, compare your list with the Inbox: add what is missing, take over `is_read` and drop what is no longer there |
+| `email.sync.lost` | Show the mailbox as not up to date |
+
+The events carry ids and times, never a subject, address or text. The fields and
+the rules for order and repeats are in [Webhooks](webhooks.md#email).
+
+Laravel fires `EmailMessageChanged` for the first three (`$change` is
+`received`, `updated` or `removed`) and `EmailSyncInterrupted` for the last two:
+
+```php
+Event::listen(function (EmailMessageChanged $e) {
+    if ($e->change === 'received') {
+        LoadMessage::dispatch($e->tenantId, $e->connectionId, $e->providerMessageId);
+    }
+});
+```
+
+Each connection in `GET /v1/email/providers` has `sync`:
+
+| Field | Meaning |
+|---|---|
+| `state` | `off`: not followed, or not looked at yet; for example no active webhook of yours lists an `email.*` event. `initializing`: the first pass over the Inbox is running; new mail is announced already. `live`: everything is announced. `lost`: not read for an hour or more; the runtime keeps trying |
+| `push` | `true`: the provider tells the runtime, so new mail normally arrives within about a minute. `false`: the runtime looks about every 5 minutes |
+| `last_synced_at` | Every change before this time was announced. `null` until the first pass is done |
+
+When `state` first becomes `live`, and after it was `off` (a paused webhook, a
+reconnect), [list the Inbox](#list) and compare: what happened before is not
+announced.
+
+A mailbox connected twice in your app, or in two apps, is followed for each, but
+perhaps only one of them has `push` `true`. Shared mailboxes are not followed.
 
 ## Laravel queued job
 

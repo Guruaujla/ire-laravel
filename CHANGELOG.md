@@ -14,6 +14,9 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
   Older versions dispatch it too. Not in production yet.
 - `docs/email.md`: connecting Outlook mailboxes (Microsoft 365), and reading
   them. Not in production yet.
+- New `EmailMessageChanged` event for `email.message.received`,
+  `email.message.updated` and `email.message.removed`, and `EmailSyncInterrupted`
+  for `email.sync.reset` and `email.sync.lost` (all opt-in). Not in production yet.
 
 ## 1.21.0 (2026-12-23)
 

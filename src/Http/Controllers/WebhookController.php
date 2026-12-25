@@ -16,6 +16,8 @@ use Ezee\IntegrationRuntime\Laravel\Events\MeetingArtifactsReady;
 use Ezee\IntegrationRuntime\Laravel\Events\ContextIndexReady;
 use Ezee\IntegrationRuntime\Laravel\Events\ContextRecordChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\ContextRecordCreated;
+use Ezee\IntegrationRuntime\Laravel\Events\EmailMessageChanged;
+use Ezee\IntegrationRuntime\Laravel\Events\EmailSyncInterrupted;
 use Ezee\IntegrationRuntime\Laravel\Events\Factory;
 use Ezee\IntegrationRuntime\Laravel\Events\ShippingShipmentChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\ShippingTrackingUpdated;
@@ -39,6 +41,8 @@ use Psr\Log\LoggerInterface;
 final class WebhookController
 {
     private const CONNECTION_EVENTS = ['connection.connected', 'connection.reconnect_required', 'connection.disconnected'];
+
+    private const EMAIL_MESSAGE_EVENTS = ['email.message.received', 'email.message.updated', 'email.message.removed'];
 
     public function __invoke(
         Request $request,
@@ -111,6 +115,12 @@ final class WebhookController
             }
             if ($event->eventType === 'context.record.created') {
                 $events->dispatch(ContextRecordCreated::fromWebhook($event));
+            }
+            if (in_array($event->eventType, self::EMAIL_MESSAGE_EVENTS, true)) {
+                $events->dispatch(EmailMessageChanged::fromWebhook($event));
+            }
+            if ($event->eventType === 'email.sync.reset' || $event->eventType === 'email.sync.lost') {
+                $events->dispatch(EmailSyncInterrupted::fromWebhook($event));
             }
             if (str_starts_with($event->eventType, 'shipping.shipment.')) {
                 $events->dispatch(ShippingShipmentChanged::fromWebhook($event));

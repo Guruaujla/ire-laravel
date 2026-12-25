@@ -44,8 +44,9 @@ Owners add webhooks on the app page in the Console (**Webhooks**):
   [`connection.health_changed`](#connectionhealth_changed) and
   [`context.index.ready`](#contextindexready),
   [`context.record.changed`](#contextrecordchanged),
-  [`context.record.created`](#contextrecordcreated) and the opt-in
-  `shipping.*` events (not sent yet) are offered but not
+  [`context.record.created`](#contextrecordcreated), the opt-in
+  `shipping.*` events (not sent yet) and the five
+  [`email.*` events](#email) are offered but not
   ticked. The reserved `sync_job.failed` is not offered.
 
 A webhook with **no filter** (every event type except the explicit-only ones,
@@ -57,7 +58,8 @@ connection.reconnect_required, connection.disconnected, meeting.artifacts_ready,
 accounting.mapping.ready, connection.health_changed, context.index.ready, context.record.changed, context.record.created,
 shipping.shipment.created, shipping.shipment.failed, shipping.shipment.uncertain,
 shipping.shipment.voided, shipping.shipment.void_uncertain, shipping.shipment.void_failed,
-shipping.shipment.duplicate_found, shipping.tracking.updated".
+shipping.shipment.duplicate_found, shipping.tracking.updated,
+email.message.received, email.message.updated, email.message.removed, email.sync.reset, email.sync.lost".
 
 An app can have up to 5 webhooks that are active or paused. The page shows the signing **secret** once, in
 the `.env` block (`INTEGRATION_RUNTIME_WEBHOOK_SECRET`). It is 32 random bytes
@@ -177,17 +179,24 @@ receiver then answers `200` and fires `WebhookReceived`. From Laravel package
 | `shipping.shipment.void_failed` | **Not sent yet**: the Shipping API is not released. A void did not happen: the label is still valid. | **No: explicit-only** |
 | `shipping.shipment.duplicate_found` | **Not sent yet**: the Shipping API is not released. A lost shipment was made after all, after you created another in its place. | **No: explicit-only** |
 | `shipping.tracking.updated` | **Not sent yet**: the Shipping API is not released. A shipment's tracking status or delivery time changed, or a parcel's status. | **No: explicit-only** |
+| `email.message.received` | A message arrived in the Inbox of a connected mailbox. | **No: explicit-only** |
+| `email.message.updated` | A message in the Inbox was read, flagged or changed. | **No: explicit-only** |
+| `email.message.removed` | A message left the Inbox: moved, archived or deleted. | **No: explicit-only** |
+| `email.sync.reset` | Removals in a mailbox may have been missed: compare your list with the Inbox. | **No: explicit-only** |
+| `email.sync.lost` | A connected mailbox could not be read for an hour: nothing is announced for now. | **No: explicit-only** |
 | `webhook.test` | An owner sent a [test event](#send-a-test-event) to this one webhook. **Not subscribable**: not offered in the Console and refused at registration. | **No: never subscribed** |
 
 **Explicit-only.** `accounting.document.status_changed`, the three
 `connection.*` status events, `connection.health_changed`,
 `meeting.artifacts_ready`, `accounting.mapping.ready`, `context.index.ready`,
-`context.record.changed`, `context.record.created` and the `shipping.*` events are sent only to webhooks whose event list names them. A
+`context.record.changed`, `context.record.created`, the `shipping.*` events and the five `email.*`
+events are sent only to webhooks whose event list names them. A
 webhook with no filter never receives them, so adding them did not change what
 existing receivers get. The Console ticks `accounting.document.status_changed`
 by default for a new webhook; the `connection.*` events,
 `meeting.artifacts_ready`, `accounting.mapping.ready`, `context.index.ready`,
-`context.record.changed`, `context.record.created` and the `shipping.*` events are opt-in.
+`context.record.changed`, `context.record.created`, the `shipping.*` and the `email.*` events are
+opt-in.
 
 A webhook with no filter receives every other event type, and may receive event
 types added in a later release. Verify the signature, then answer `2xx` and
@@ -794,6 +803,94 @@ connection you look customers up in (schema `ContextRecordCreatedWebhookPayload`
   disconnected or moved to another company is not sent (its delivery is
   skipped with `context_record_created_stale`).
 
+### `email.*`
+
+What changes in the Inbox of a connected
+[mailbox](email.md#new-mail). Outlook only. The runtime follows a mailbox only
+while an active webhook of your app lists one of these five events: list all
+five. `sync` on the connection in `GET /v1/email/providers` shows whether the
+mailbox is followed now (`state` `off`: it is not).
+
+```json
+{
+  "schema_version": 1,
+  "delivery_id": "0190d3e1-7c10-7a00-9c40-2f3e4a5b6c7f",
+  "event_id": "conn_example_1:email.message.received:AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A:CQAAABYAAAC3.u:d20811",
+  "event_type": "email.message.received",
+  "occurred_at": "2026-12-24T10:15:02.118Z",
+  "app_id": "app_example",
+  "tenant_id": "tnt_example_1",
+  "data": {
+    "connection_id": "conn_example_1",
+    "provider_key": "microsoft-mail",
+    "provider_account_id": "72f988bf-86f1-41af-91ab-2d7cd011db47:87d349ed-44d7-43e1-9a83-5f2406dee5bd",
+    "provider_message_id": "AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A",
+    "change_version": "CQAAABYAAAC3.u",
+    "changed_at": "2026-12-24T10:15:01.402Z",
+    "thread_id": "AAQkAGI2THVSAAA=",
+    "received_at": "2026-12-24T10:14:54.000Z",
+    "is_read": false
+  }
+}
+```
+
+`email.message.received` and `email.message.updated`
+(`EmailMessageReceivedWebhookPayload`, `EmailMessageUpdatedWebhookPayload`)
+have the body above. `thread_id`, `received_at` and `is_read` can be `null` when
+the provider did not say. `email.message.removed`
+(`EmailMessageRemovedWebhookPayload`) stops after `changed_at`.
+
+- **Ids and times only.** No subject, address or text is sent. Read the message
+  for those.
+- **Order by `changed_at`**, the time the runtime read the message. Deliveries can
+  arrive out of order: ignore an event older than what you hold for that message.
+- **`change_version` is for equality only.** When it is the one you hold, there is
+  nothing to read. It is normally the value a list or a read gives, but not after
+  `removed`. It can come back when a message is read, marked unread and read
+  again.
+- **Events can repeat.** `received` comes again for a message that left the Inbox
+  and came back, and now and then for one you know, most often while the mailbox
+  is followed for the first time. `updated` can come for a state you hold. Match
+  on `connection_id` and `provider_message_id` (the id stays the same when a
+  message moves) and update the message you have. Treat an `updated` for a
+  message you do not know as new.
+- **Changes are looked for every five minutes.** A message that is read and marked
+  unread again in between, or is so soon after it arrived, may give no event. If
+  you read it at that moment, read it again when the person opens it.
+- **`removed` does not mean deleted.** The message may be in another folder.
+- **Mail that was there before is not announced**, apart from the last few
+  minutes. New mail is announced from the start. During the first pass over the
+  Inbox, a message that leaves it, an older one moved into it, or one only marked
+  read or unread may not be announced. So when `sync.state` in
+  `GET /v1/email/providers` first becomes `live`, compare your list with the
+  Inbox: add what is missing, take over `is_read` and drop what is no longer
+  there.
+
+`email.sync.reset` (`EmailSyncResetWebhookPayload`) and `email.sync.lost`
+(`EmailSyncLostWebhookPayload`) carry:
+
+```json
+{
+  "connection_id": "conn_example_1",
+  "provider_key": "microsoft-mail",
+  "provider_account_id": "72f988bf-86f1-41af-91ab-2d7cd011db47:87d349ed-44d7-43e1-9a83-5f2406dee5bd",
+  "last_good_at": "2026-12-24T09:02:10.000Z"
+}
+```
+
+- **On `email.sync.reset`**, the runtime passes over the Inbox again and
+  announces what arrived or changed since `last_good_at`. As in a first pass, a
+  message that left the Inbox, an older one moved into it, or one only marked
+  read or unread may not be announced: when `sync.state` is `live` again, compare
+  your list with the Inbox in the same way.
+- **On `email.sync.lost`**, show the mailbox as not up to date. The runtime
+  keeps trying. It is not sent when the person must reconnect: that is
+  [`connection.reconnect_required`](#reconnect-a-customer). `sync.state` in `GET /v1/email/providers` says when it is
+  `live` again.
+- **Current account only.** An event queued before the mailbox was disconnected
+  or moved to another account is not sent (its delivery is skipped with
+  `email_mailbox_stale`).
+
 ## Reconnect a customer
 
 `connection.reconnect_required` means the provider no longer accepts the
@@ -1137,4 +1234,5 @@ The **Webhooks** page shows these on a delivery that did not succeed:
 | `context_index_ready_stale` | The connection was disconnected, or moved to another provider company, before sending, so the index-ready event was not sent. | No (skipped) |
 | `context_record_changed_stale` | The connection was disconnected, or moved to another provider company, before sending, so the change event was not sent. | No (skipped) |
 | `context_record_created_stale` | The connection was disconnected, or moved to another provider company, before sending, so the new-customer event was not sent. | No (skipped) |
+| `email_mailbox_stale` | The mailbox was disconnected, or connected to another account, before sending, so the email event was not sent. | No (skipped) |
 | `secret_decrypt_failed` | The runtime could not use the webhook's secret. Contact support. | No |

@@ -13,6 +13,8 @@ use Ezee\IntegrationRuntime\Laravel\Events\ConnectionStatusChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\ContextIndexReady;
 use Ezee\IntegrationRuntime\Laravel\Events\ContextRecordChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\ContextRecordCreated;
+use Ezee\IntegrationRuntime\Laravel\Events\EmailMessageChanged;
+use Ezee\IntegrationRuntime\Laravel\Events\EmailSyncInterrupted;
 use Ezee\IntegrationRuntime\Laravel\Events\MeetingArtifactsReady;
 use Ezee\IntegrationRuntime\Laravel\Events\SyncJobCompleted;
 use Ezee\IntegrationRuntime\Laravel\Events\SyncJobDeadLettered;
@@ -433,6 +435,62 @@ final class WebhookTest extends TestCase
         ] as $other) {
             Event::assertNotDispatched($other);
         }
+    }
+
+    private static function emailBody(string $type, array $data): string
+    {
+        return json_encode([
+            'schema_version' => 1,
+            'delivery_id' => 'dlv_' . $type,
+            'event_id' => 'conn_1:' . $type . ':1',
+            'event_type' => $type,
+            'occurred_at' => '2026-12-24T10:15:03.000Z',
+            'app_id' => 'app_erp',
+            'tenant_id' => 'tnt_1',
+            'data' => ['connection_id' => 'conn_1', 'provider_key' => 'microsoft-mail', 'provider_account_id' => 'org:person'] + $data,
+        ], JSON_THROW_ON_ERROR);
+    }
+
+    public function test_email_message_events_fire_one_event_with_the_change(): void
+    {
+        $this->fakeRuntime(); // any runtime call would fail the test
+        Event::fake();
+        $change = ['provider_message_id' => 'AAk', 'change_version' => 'v1', 'changed_at' => '2026-12-24T10:15:00.000Z'];
+        $state = ['thread_id' => 'thr', 'received_at' => '2026-12-24T10:14:54.000Z', 'is_read' => false];
+        $received = self::emailBody('email.message.received', $change + $state);
+        $this->deliver($received)->assertOk();
+        $this->deliver($received)->assertOk(); // redelivery, same delivery_id
+        $this->deliver(self::emailBody('email.message.removed', $change))->assertOk();
+
+        Event::assertDispatchedTimes(EmailMessageChanged::class, 2);
+        Event::assertDispatched(EmailMessageChanged::class, fn(EmailMessageChanged $e) => $e->change === 'received'
+            && $e->tenantId === 'tnt_1'
+            && $e->connectionId === 'conn_1'
+            && $e->providerMessageId === 'AAk'
+            && $e->changeVersion === 'v1'
+            && $e->changedAt === '2026-12-24T10:15:00.000Z'
+            && $e->threadId === 'thr'
+            && $e->receivedAt === '2026-12-24T10:14:54.000Z'
+            && $e->isRead === false
+            && $e->providerKey === 'microsoft-mail'
+            && $e->providerAccountId === 'org:person');
+        Event::assertDispatched(EmailMessageChanged::class, fn(EmailMessageChanged $e) => $e->change === 'removed'
+            && $e->threadId === null && $e->receivedAt === null && $e->isRead === null);
+        Event::assertNotDispatched(EmailSyncInterrupted::class);
+    }
+
+    public function test_email_sync_events_fire_one_event_with_the_last_good_time(): void
+    {
+        $this->fakeRuntime(); // any runtime call would fail the test
+        Event::fake();
+        $this->deliver(self::emailBody('email.sync.reset', ['last_good_at' => '2026-12-24T09:02:10.000Z']))->assertOk();
+        $this->deliver(self::emailBody('email.sync.lost', ['last_good_at' => null]))->assertOk();
+
+        Event::assertDispatchedTimes(EmailSyncInterrupted::class, 2);
+        Event::assertDispatched(EmailSyncInterrupted::class, fn(EmailSyncInterrupted $e) => ! $e->lost
+            && $e->connectionId === 'conn_1' && $e->lastGoodAt === '2026-12-24T09:02:10.000Z');
+        Event::assertDispatched(EmailSyncInterrupted::class, fn(EmailSyncInterrupted $e) => $e->lost && $e->lastGoodAt === null);
+        Event::assertNotDispatched(EmailMessageChanged::class);
     }
 
     public function test_context_returns_the_sdk_class_on_the_configured_client(): void

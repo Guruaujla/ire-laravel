@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static \Ezee\IntegrationRuntime\Context context()
  * @method static \Ezee\IntegrationRuntime\Email email()
  * @method static \Ezee\IntegrationRuntime\Meetings meetings()
+ * @method static \Ezee\IntegrationRuntime\Shipping shipping()
  * @method static \Ezee\IntegrationRuntime\Telephony telephony()
  * @method static \Ezee\IntegrationRuntime\Providers providers()
  * @method static \Ezee\IntegrationRuntime\Connections connections()

@@ -17,6 +17,7 @@ use Ezee\IntegrationRuntime\OperationReceipt;
 use Ezee\IntegrationRuntime\Meetings;
 use Ezee\IntegrationRuntime\Providers;
 use Ezee\IntegrationRuntime\QuickBooks;
+use Ezee\IntegrationRuntime\Shipping;
 use Ezee\IntegrationRuntime\Telephony;
 use Ezee\IntegrationRuntime\TenantClient;
 
@@ -90,6 +91,12 @@ final class IntegrationRuntime
     public function meetings(): Meetings
     {
         return new Meetings($this->client);
+    }
+
+    /** The provider-neutral Shipping API (`/v1/shipping/*`): rates, labels, voids and tracking on a customer's carrier account. */
+    public function shipping(): Shipping
+    {
+        return new Shipping($this->client);
     }
 
     /** The Telephony API (`/v1/telephony/*`): connect, read and change PBX servers. */

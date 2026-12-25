@@ -17,6 +17,8 @@ use Ezee\IntegrationRuntime\Laravel\Events\ContextIndexReady;
 use Ezee\IntegrationRuntime\Laravel\Events\ContextRecordChanged;
 use Ezee\IntegrationRuntime\Laravel\Events\ContextRecordCreated;
 use Ezee\IntegrationRuntime\Laravel\Events\Factory;
+use Ezee\IntegrationRuntime\Laravel\Events\ShippingShipmentChanged;
+use Ezee\IntegrationRuntime\Laravel\Events\ShippingTrackingUpdated;
 use Ezee\IntegrationRuntime\Laravel\Events\WebhookReceived;
 use Ezee\IntegrationRuntime\Laravel\Events\WebhookTestReceived;
 use Ezee\IntegrationRuntime\WebhookEvent;
@@ -109,6 +111,12 @@ final class WebhookController
             }
             if ($event->eventType === 'context.record.created') {
                 $events->dispatch(ContextRecordCreated::fromWebhook($event));
+            }
+            if (str_starts_with($event->eventType, 'shipping.shipment.')) {
+                $events->dispatch(ShippingShipmentChanged::fromWebhook($event));
+            }
+            if ($event->eventType === 'shipping.tracking.updated') {
+                $events->dispatch(ShippingTrackingUpdated::fromWebhook($event));
             }
             if ($event->eventType === 'webhook.test') {
                 $data = $event->payload['data'] ?? null;

@@ -4,6 +4,10 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+- `IntegrationRuntime::shipping()`: rates, labels, voids and tracking on a customer's own carrier
+  account (UPS first). Needs the next PHP SDK. The Shipping API is not available in production yet.
+- New events `ShippingShipmentChanged` (`shipping.shipment.*`) and `ShippingTrackingUpdated`
+  (`shipping.tracking.updated`), both opt-in on the webhook. `docs/shipping.md`: the guide.
 - `IntegrationRuntime::calendar()`: the calendar and event lists take `limit` (1 to 100) as well as
   `page_size`, from the next PHP SDK. The runtime side is not in production yet.
 - `MeetingArtifactsReady`: `$stage` can be `updated`, a new file after `final`.

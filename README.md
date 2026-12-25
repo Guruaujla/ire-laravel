@@ -116,6 +116,9 @@ code for Google Calendar and Outlook): [`docs/calendar.md`](docs/calendar.md).
 Email (`IntegrationRuntime::email()`: connect one person's mailbox and send
 from it at most once; Gmail, or Outlook on Microsoft 365, with the same code):
 [`docs/email.md`](docs/email.md).
+Shipping (`IntegrationRuntime::shipping()`: rates, labels, voids and tracking on
+a customer's own carrier account; not available in production yet):
+[`docs/shipping.md`](docs/shipping.md).
 What is live in production, release by release (API, webhooks and SDKs), with
 merged-but-unreleased changes listed separately under "Coming next":
 [`docs/changelog.md`](docs/changelog.md). Read it before new integration work

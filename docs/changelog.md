@@ -1192,6 +1192,13 @@ made; each reached production with the next release after it.
   and `decisionFor()`. `Connections.start()` in both SDKs accepts
   `google-mail` and `google-calendar` with `principal_ref`. See
   [SDK versions](email.html#sdk-versions).
+- [Shipping API](shipping.html), UPS first: prices, labels, voids and tracking
+  on your customer's own carrier account, with the same code for every carrier.
+  A label is bought at most once per `idempotency_key`, and a lost answer is
+  never sent again. Eight opt-in `shipping.*` webhooks. The next PHP SDK and
+  Laravel package, and the TypeScript and Python SDKs, get a `Shipping` client;
+  Laravel also gets the events `ShippingShipmentChanged` and
+  `ShippingTrackingUpdated`. It opens app by app: ask support first.
 - Shipping API groundwork: connections that use the customer's own carrier
   API credentials instead of OAuth (`POST /v1/connections/credentials`). The
   credentials are checked with the carrier, stored encrypted and never

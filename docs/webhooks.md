@@ -174,7 +174,7 @@ receiver then answers `200` and fires `WebhookReceived`. From Laravel package
 | `shipping.shipment.uncertain` | **Not sent yet**: the Shipping API is not released. The carrier's answer was lost, so the shipment may exist. It is never sent again automatically. | **No: explicit-only** |
 | `shipping.shipment.voided` | **Not sent yet**: the Shipping API is not released. The carrier confirmed a void, or a lost shipment was found already voided. | **No: explicit-only** |
 | `shipping.shipment.void_uncertain` | **Not sent yet**: the Shipping API is not released. The answer to a void was lost. You may ask for the void again. | **No: explicit-only** |
-| `shipping.shipment.void_failed` | **Not sent yet**: the Shipping API is not released. The carrier refused a void: the label is still valid. | **No: explicit-only** |
+| `shipping.shipment.void_failed` | **Not sent yet**: the Shipping API is not released. A void did not happen: the label is still valid. | **No: explicit-only** |
 | `shipping.shipment.duplicate_found` | **Not sent yet**: the Shipping API is not released. A lost shipment was made after all, after you created another in its place. | **No: explicit-only** |
 | `shipping.tracking.updated` | **Not sent yet**: the Shipping API is not released. A shipment's tracking status or delivery time changed, or a parcel's status. | **No: explicit-only** |
 | `webhook.test` | An owner sent a [test event](#send-a-test-event) to this one webhook. **Not subscribable**: not offered in the Console and refused at registration. | **No: never subscribed** |

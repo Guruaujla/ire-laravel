@@ -18,6 +18,8 @@ use Ezee\IntegrationRuntime\Laravel\Events\SyncJobCompleted;
 use Ezee\IntegrationRuntime\Laravel\Events\SyncJobDeadLettered;
 use Ezee\IntegrationRuntime\Laravel\Events\SyncJobFailed;
 use Ezee\IntegrationRuntime\Laravel\Events\SyncJobResolved;
+use Ezee\IntegrationRuntime\Laravel\Events\ShippingShipmentChanged;
+use Ezee\IntegrationRuntime\Laravel\Events\ShippingTrackingUpdated;
 use Ezee\IntegrationRuntime\Laravel\Events\WebhookReceived;
 use Ezee\IntegrationRuntime\Laravel\Events\WebhookTestReceived;
 use Ezee\IntegrationRuntime\Laravel\Facades\IntegrationRuntime;
@@ -531,5 +533,45 @@ final class WebhookTest extends TestCase
         $this->deliver(self::body('dlv_5'))->assertOk();
         Event::assertDispatchedTimes(SyncJobCompleted::class, 1);
         self::assertFalse(Cache::has('integration-runtime:webhook-claim:dlv_5'));
+    }
+
+    public function testShippingDeliveriesFireTheirEvents(): void
+    {
+        Event::fake();
+        $deliver = fn(string $type, array $data) => $this->deliver(json_encode([
+            'schema_version' => 1,
+            'delivery_id' => 'dlv_' . $type,
+            'event_id' => 'evt_' . $type,
+            'event_type' => $type,
+            'occurred_at' => '2026-12-25T10:15:03.000Z',
+            'app_id' => 'app_erp',
+            'tenant_id' => 'tnt_1',
+            'data' => ['connection_id' => 'conn_1', 'provider_key' => 'ups'] + $data,
+        ], JSON_THROW_ON_ERROR))->assertOk();
+        $deliver('shipping.shipment.void_failed', [
+            'shipment_id' => 'shp_1',
+            'error_code' => 'shipping.carrier_refused',
+            'retry_shipment_id' => null,
+        ]);
+        $deliver('shipping.tracking.updated', [
+            'shipment_id' => null,
+            'tracking_number' => '1Z0001',
+            'status' => 'delivered',
+        ]);
+
+        Event::assertDispatchedTimes(ShippingShipmentChanged::class, 1);
+        Event::assertDispatched(ShippingShipmentChanged::class, fn(ShippingShipmentChanged $e) => $e->tenantId === 'tnt_1'
+            && $e->connectionId === 'conn_1'
+            && $e->providerKey === 'ups'
+            && $e->shipmentId === 'shp_1'
+            && $e->change === 'void_failed'
+            && !$e->isUncertain()
+            && $e->errorCode === 'shipping.carrier_refused'
+            && $e->retryShipmentId === null);
+        Event::assertDispatchedTimes(ShippingTrackingUpdated::class, 1);
+        Event::assertDispatched(ShippingTrackingUpdated::class, fn(ShippingTrackingUpdated $e) => $e->connectionId === 'conn_1'
+            && $e->shipmentId === null
+            && $e->trackingNumber === '1Z0001'
+            && $e->status === 'delivered');
     }
 }

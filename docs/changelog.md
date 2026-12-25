@@ -1097,6 +1097,14 @@ made; each reached production with the next release after it.
   `409 meetings.provider_error` (`provider_detail` `connection.read_only`).
   Nothing is sent twice, and a new key on a read-only connection is still
   refused. This arrives when faster meeting changes are switched on.
+- [PBX API](telephony.html#writes): `POST` and `PATCH` requests will also take
+  `tenant_id` and `idempotency_key` in the JSON body, like the other APIs. The
+  `tenant_id` query parameter and the `Idempotency-Key` header keep working.
+- [Calendar API](calendar.html#read-events): the calendar and event lists will
+  also take `limit` (1 to 100), like the other APIs. `page_size` keeps working.
+- PHP, TypeScript and Python SDKs, next release: one set of job end states and
+  one answer to "send it again?" for every API's jobs. The TypeScript and
+  Python SDKs gain `Calendar` and `Meetings`.
 - Error codes: refusals with a `telephony.*` code, and the calendar codes that
   had none, carry `decision` and `retryable` like the other APIs. The next SDK
   release knows them too. `409 telephony.connection_not_active` is now marked

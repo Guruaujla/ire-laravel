@@ -4,6 +4,8 @@ Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
 ## Unreleased
 
+- `IntegrationRuntime::calendar()`: the calendar and event lists take `limit` (1 to 100) as well as
+  `page_size`, from the next PHP SDK. The runtime side is not in production yet.
 - `MeetingArtifactsReady`: `$stage` can be `updated`, a new file after `final`.
   Older versions dispatch it too. Not in production yet.
 - `docs/email.md`: connecting Outlook mailboxes (Microsoft 365), and reading

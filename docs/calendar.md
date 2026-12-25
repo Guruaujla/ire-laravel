@@ -131,6 +131,8 @@ GET /v1/calendar/connections/{connection_id}/calendars?tenant_id=…&page_size=1
 }
 ```
 
+`page_size` and `cursor` work as in [Read events](#read-events).
+
 Every calendar the person can see is listed, and any of them may be read.
 The provider decides access; there is no selection step.
 
@@ -147,6 +149,7 @@ GET /v1/calendar/connections/{connection_id}/events?tenant_id=…
 | `from`, `to` | RFC 3339 with an offset; `from` inclusive, `to` exclusive, at most 366 days apart |
 | `mode` | `occurrences` (default): each occurrence of a repeating event is its own item, in start order. `series`: each series once with its `recurrence` lines, plus its changed or cancelled occurrences |
 | `page_size` | 1 to `max_page_size` (250 for Google); default 100 |
+| `limit` | Coming next, not in production yet: the page size under the name the other APIs use, 1 to 100; default 100. `page_size` keeps working; send one of them |
 | `cursor` | The previous page's `next_cursor`, sent with the same `calendar_id`, `from`, `to` and `mode` |
 
 Each event:
@@ -420,7 +423,7 @@ Switch on `code`, never on the title.
 
 | Status | Code | What to do |
 |---|---|---|
-| 400 | `calendar.invalid_query` | Fix `calendar_id`, `from`, `to`, `mode` or `page_size`; for free/busy the window (at most 62 days) or `connections` |
+| 400 | `calendar.invalid_query` | Fix `calendar_id`, `from`, `to`, `mode`, `page_size` or `limit`; for free/busy the window (at most 62 days) or `connections` |
 | 400 | `calendar.invalid_cursor` | Send the cursor with the same query, or start again without it |
 | 400 | `calendar.request_rejected` | The provider refused the window or page token; start again without `cursor` |
 | 400 | `request.validation_failed` | A request body that does not match the documented shape (a missing or unknown field, a wrong type, a date that does not exist, an unknown time zone, `end` not after `start`, a time in a daylight-saving change of `timezone`), or an unknown or repeated query parameter; fix it and send each documented parameter at most once |

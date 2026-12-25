@@ -1204,7 +1204,9 @@ made; each reached production with the next release after it.
   never sent again. Eight opt-in `shipping.*` webhooks. The next PHP SDK and
   Laravel package, and the TypeScript and Python SDKs, get a `Shipping` client;
   Laravel also gets the events `ShippingShipmentChanged` and
-  `ShippingTrackingUpdated`. It opens app by app: ask support first.
+  `ShippingTrackingUpdated`. The developer MCP gets `list_shipping_operations`,
+  `get_shipping_operation_example` and `validate_shipping_request`. It opens
+  app by app: ask support first.
 - Shipping API groundwork: connections that use the customer's own carrier
   API credentials instead of OAuth (`POST /v1/connections/credentials`). The
   credentials are checked with the carrier, stored encrypted and never

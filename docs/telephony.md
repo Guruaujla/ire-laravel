@@ -457,6 +457,10 @@ A write is sent to the PBX at most once.
 
 ### Writes on the same object
 
+- Wait for the answer to one change before you send the next change to the
+  same object. Changes sent within a few seconds of each other can be applied
+  in another order than you sent them, so an earlier one can be the one that
+  stays.
 - To replace an object, wait for the final answer of the delete before you
   create the same number or name again. Sent at the same moment, the two can
   run in the wrong order, and the new object can be missing.

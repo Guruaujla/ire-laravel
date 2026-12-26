@@ -149,7 +149,7 @@ GET /v1/calendar/connections/{connection_id}/events?tenant_id=…
 | `from`, `to` | RFC 3339 with an offset; `from` inclusive, `to` exclusive, at most 366 days apart |
 | `mode` | `occurrences` (default): each occurrence of a repeating event is its own item, in start order. `series`: each series once with its `recurrence` lines, plus its changed or cancelled occurrences |
 | `page_size` | 1 to `max_page_size` (250 for Google); default 100 |
-| `limit` | Coming next, not in production yet: the page size under the name the other APIs use, 1 to 100; default 100. `page_size` keeps working; send one of them |
+| `limit` | The page size under the name the other APIs use, 1 to 100; default 100. `page_size` keeps working; send one of them |
 | `cursor` | The previous page's `next_cursor`, sent with the same `calendar_id`, `from`, `to` and `mode` |
 
 Each event:

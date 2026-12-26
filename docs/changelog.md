@@ -15,6 +15,116 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-27: production release
+
+- [Meetings API](meetings.html) and [Calendar API](calendar.html): creating,
+  changing, ending or deleting a meeting or an event finishes sooner. In our
+  tests the middle time went from about 6 seconds to about 4. Requests, answers
+  and error codes stay the same, except for the repeated `idempotency_key` of a
+  meeting described below.
+- [Meetings API](meetings.html#after-the-meeting), Google Meet: reads of a
+  meeting's recordings and transcripts have a higher limit per connection, and a
+  read just over it waits a moment instead of being refused.
+- [Meetings API](meetings.html#after-the-meeting): the recordings answer becomes
+  `final: true` 24 hours after the scheduled end of a meeting nobody ended
+  through the API, so you can stop checking it. Before, it could stay open for
+  weeks. The meeting itself is not ended. Two new fields: `next_check_at` says
+  when to read again, and `all_calls_checked` is false when the meeting had more
+  calls than one read covers. A new `reason`, `not_all_calls_checked`.
+- [`meeting.artifacts_ready`](webhooks.html#meetingartifacts_ready) is sent with
+  stage `final` for those meetings too. A new stage, `updated`, tells you about
+  a file that appears after `final`; handle it like `final`.
+- [PBX API](telephony.html): a change whose caller hangs up just after the
+  change was accepted still runs at once. Before, it could wait up to about
+  two minutes first. It is sent once either way.
+- JSON requests sent without `Content-Type: application/json`: accounting,
+  calendar, email, meetings and QuickBooks mapping requests, and
+  `POST /v1/operations/execute`, answer `400 request.validation_failed`
+  instead of a `500`, a `502` or a misleading `404` or `409`. Send the header,
+  as the SDKs do. Mappings, document links and snapshots keep accepting such a
+  request, and now check its body.
+- [Meetings API](meetings.html): a repeated `idempotency_key` whose job was
+  already stored answers that job, even when the connection has become
+  read-only since. Before, it could, rarely, be refused with
+  `409 meetings.provider_error` (`provider_detail` `connection.read_only`).
+  Nothing is sent twice, and a new key on a read-only connection is still
+  refused.
+- [Calendar API](calendar.html) and [Meetings API](meetings.html): the same
+  request sent twice at the same moment (same `idempotency_key`, same body)
+  always gets the same operation. Before, the second call could be refused, for
+  example with `409 calendar.event_busy` or `409 meetings.update_in_progress`.
+  Nothing was sent twice before either.
+- [PBX API](telephony.html#writes): `POST` and `PATCH` requests also take
+  `tenant_id` and `idempotency_key` in the JSON body, like the other APIs. The
+  `tenant_id` query parameter and the `Idempotency-Key` header keep working.
+- [Calendar API](calendar.html#read-events): the calendar and event lists
+  also take `limit` (1 to 100), like the other APIs. `page_size` keeps working.
+- [Calendar API](calendar.html): the person's permission is checked once
+  more right before a change is sent to Google. A change accepted just before
+  the person took the permission away ends with
+  `calendar.insufficient_scopes` or `calendar.reconnect_required`, and nothing
+  is sent.
+- Error codes: refusals with a `telephony.*` code, and the calendar codes that
+  had none, carry `decision` and `retryable` like the other APIs. `409
+  telephony.connection_not_active` is now marked as not worth resending until
+  the connection is reconnected.
+- Error codes: the API reference lists every email code, `410
+  accounting.document_deleted` and the `quickbooks.status.*` and
+  `quickbooks.recovery.*` codes. A new list, `x-ir-job-error-codes`, covers
+  the codes a finished job ends with. No code changed.
+- API reference: seven operations now declare the `429` they could already
+  answer.
+- [Developer MCP](mcp.html#write-tools): the tools that give someone access
+  (`create_key`, `add_member`, `add_webhook`, `update_return_urls`,
+  `import_app`) are marked for the agent to ask you first and need
+  `developer_confirmed: true`; without it they answer
+  `developer_mcp.confirmation_required`. This guards against accidents.
+- Developer MCP: an agent can no longer add an app owner
+  (`developer_mcp.owner_role_not_allowed`). Add owners in the Console.
+- Developer MCP: sign-in accepts only each client's own return address, not
+  any address on its site. `get_telephony_capabilities` checks a PBX
+  connection at most once in 60 seconds.
+- Connect flow: a person who reloads the return page or comes back late is
+  sent to your `return_url` with the outcome (`already_connected`, or `failed`
+  with the original reason, `session_expired` or `callback_in_progress`)
+  instead of seeing an error page.
+- Service keys: a key created to replace another keeps the old key's IP
+  ranges unless you send new ones.
+- [Webhooks](webhooks.html#when-a-webhook-keeps-failing): the Console and the
+  developer MCP tool `list_webhooks` mark a webhook as failing after 5 failed
+  deliveries in a row. The webhook is not paused.
+- `POST /v1/mappings/{sync_profile_id}/dry-run` is gone and answers
+  `404 request.route_not_found`. It never had a successful answer: sync
+  profiles are never created, so it could only answer
+  `404 sync_profile.not_found`.
+- [Webhooks](webhooks.html#retries): a delivery that keeps failing is tried 12
+  times over about 24 hours, instead of 5 times over 15 minutes. Between the
+  later attempts it shows as `pending` with the time of the next one, and an
+  owner can redeliver it at once. Test events keep 5 attempts.
+- [Failed jobs](webhooks.html#what-to-do-about-a-failed-job): the new field
+  `recovery` says what to do about a job that ended without success. It is on
+  `GET /v1/sync-jobs/{id}`, the job list and the `sync_job.dead_lettered`
+  webhook.
+- Webhooks: a job that ends in the runtime's own recovery paths (for example
+  after its deliveries ran out) now sends its `sync_job.dead_lettered` event,
+  and an event that could not be recorded when the job ended is sent later
+  instead of lost.
+- [Accounting API](accounting-operations.html#errors), QuickBooks: a new job
+  error `accounting.write_not_applied`. Support can now check a write that had
+  no confirmed result and end it as not applied; send the change again under a
+  new id. Before, it stayed `accounting.write_uncertain`.
+- Finished jobs of operations that write nothing for your customer (reads,
+  Context API jobs, record snapshots and matches) and PBX jobs are removed 90
+  days after their last change, 180 days if they failed, also when they were
+  sent with an `idempotency_key`. Until then an exact retry returns the original
+  job as before, except for a PBX write, whose key is remembered for 30 days
+  (unchanged). Jobs of accounting, calendar, meeting and email writes and of
+  shipping labels are still kept.
+  See [Inspect an operation](index.html#inspect-an-operation).
+- Our records of signed requests that passed the sign-in check are deleted after
+  30 days, and of refused accounting, calendar, meeting and email requests after
+  90. This cannot be undone. See section 7 of the [privacy policy](https://api.integrationengine.ca/privacy).
+
 ## 2026-12-24: production release
 
 - [Telephony API](telephony.html): PBX pages and saves got faster. Up to four
@@ -1079,83 +1189,11 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
-- [Meetings API](meetings.html) and [Calendar API](calendar.html): creating,
-  changing, ending or deleting a meeting or an event will finish sooner. In our
-  tests the middle time went from about 6 seconds to about 4. Requests, answers
-  and error codes stay the same, except for the repeated `idempotency_key` of a
-  meeting described below.
-- [Meetings API](meetings.html#after-the-meeting): the recordings answer becomes
-  `final: true` 24 hours after the scheduled end of a meeting nobody ended
-  through the API, so you can stop checking it. Until now it could stay open for
-  weeks. The meeting itself is not ended. Two new fields: `next_check_at` says
-  when to read again, and `all_calls_checked` is false when the meeting had more
-  calls than one read covers. A new `reason`, `not_all_calls_checked`.
-- [`meeting.artifacts_ready`](webhooks.html#meetingartifacts_ready) is sent with
-  stage `final` for those meetings too. A new stage, `updated`, tells you about
-  a file that appears after `final`; handle it like `final`.
-- [PBX API](telephony.html): a change whose caller hangs up just after the
-  change was accepted will still run at once. Today it can wait up to about
-  two minutes first. It is sent once either way.
-- JSON requests sent without `Content-Type: application/json`: accounting,
-  calendar, email, meetings and QuickBooks mapping requests, and
-  `POST /v1/operations/execute`, will answer `400 request.validation_failed`
-  instead of a `500`, a `502` or a misleading `404` or `409`. Send the header,
-  as the SDKs do. Mappings, document links and snapshots keep accepting such a
-  request, and will check its body.
-- [Meetings API](meetings.html): a repeated `idempotency_key` whose job was
-  already stored will answer that job, even when the connection has become
-  read-only since. Today it can, rarely, be refused with
-  `409 meetings.provider_error` (`provider_detail` `connection.read_only`).
-  Nothing is sent twice, and a new key on a read-only connection is still
-  refused. This arrives when faster meeting changes are switched on.
-- [Calendar API](calendar.html) and [Meetings API](meetings.html): the same
-  request sent twice at the same moment (same `idempotency_key`, same body)
-  always gets the same operation. Today the second call can be refused, for
-  example with `409 calendar.event_busy` or `409 meetings.update_in_progress`.
-  Nothing was sent twice before either.
-- [PBX API](telephony.html#writes): `POST` and `PATCH` requests will also take
-  `tenant_id` and `idempotency_key` in the JSON body, like the other APIs. The
-  `tenant_id` query parameter and the `Idempotency-Key` header keep working.
-- [Calendar API](calendar.html#read-events): the calendar and event lists will
-  also take `limit` (1 to 100), like the other APIs. `page_size` keeps working.
-- [Calendar API](calendar.html): the person's permission will be checked once
-  more right before a change is sent to Google. A change accepted just before
-  the person took the permission away will end with
-  `calendar.insufficient_scopes` or `calendar.reconnect_required`, and nothing
-  is sent. This arrives when faster calendar changes are switched on.
 - PHP, TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. The TypeScript and
-  Python SDKs gain `Calendar` and `Meetings`.
-- Error codes: refusals with a `telephony.*` code, and the calendar codes that
-  had none, carry `decision` and `retryable` like the other APIs. The next SDK
-  release knows them too. `409 telephony.connection_not_active` is now marked
-  as not worth resending until the connection is reconnected.
-- Error codes: the API reference lists every email code, `410
-  accounting.document_deleted` and the `quickbooks.status.*` and
-  `quickbooks.recovery.*` codes. A new list, `x-ir-job-error-codes`, covers
-  the codes a finished job ends with. No code changed.
-- API reference: seven operations now declare the `429` they could already
-  answer.
-- [Developer MCP](mcp.html#write-tools): the tools that give someone access
-  (`create_key`, `add_member`, `add_webhook`, `update_return_urls`,
-  `import_app`) are marked for the agent to ask you first and need
-  `developer_confirmed: true`; without it they answer
-  `developer_mcp.confirmation_required`. This guards against accidents.
-- Developer MCP: an agent can no longer add an app owner
-  (`developer_mcp.owner_role_not_allowed`). Add owners in the Console.
-- Developer MCP: sign-in accepts only each client's own return address, not
-  any address on its site. `get_telephony_capabilities` checks a PBX
-  connection at most once in 60 seconds.
-- Connect flow: a person who reloads the return page or comes back late is
-  sent to your `return_url` with the outcome (`already_connected`, or `failed`
-  with the original reason, `session_expired` or `callback_in_progress`)
-  instead of seeing an error page.
-- Service keys: a key created to replace another keeps the old key's IP
-  ranges unless you send new ones.
-- [Webhooks](webhooks.html#when-a-webhook-keeps-failing): the Console and the
-  developer MCP tool `list_webhooks` mark a webhook as failing after 5 failed
-  deliveries in a row. The webhook is not paused. An email to the app's owners
-  follows later.
+  Python SDKs gain `Calendar` and `Meetings`. The new `telephony.*` and calendar
+  decisions and `accounting.write_not_applied` are in their tables, and
+  `SyncJob::recovery()` reads a failed job's `recovery`.
 - [Email API](email.html#send-email-from-outlook): people on Microsoft 365
   connect their Outlook mailbox (`provider_key` `microsoft-mail`) and send
   with the same code as Gmail, with messages up to 35 MB. `GET /v1/email/providers` gains
@@ -1185,10 +1223,6 @@ made; each reached production with the next release after it.
 - [Meetings API](meetings.html#help-text-for-your-customers): a Microsoft Teams
   connect that needs an administrator's approval ends with `reason`
   `admin_consent_required` instead of `access_denied` or `provider_error`.
-- `POST /v1/mappings/{sync_profile_id}/dry-run` goes away and will answer
-  `404 request.route_not_found`. It never had a successful answer: sync
-  profiles are never created, so it could only answer
-  `404 sync_profile.not_found`.
 - SDKs: the TypeScript and Python SDKs (merged, not yet published) gained the
   same `waiting` outbox state, `outboxNextAttemptAt()` (Python
   `outbox_next_attempt_at()`), `retryable()` / `resendWhen()` (Python
@@ -1229,29 +1263,3 @@ made; each reached production with the next release after it.
   `connection.health_changed` constants.
 - [Context API](context.html): the TypeScript and Python SDKs (merged, not yet
   published) get a `Context` client.
-- [Webhooks](webhooks.html#retries): a delivery that keeps failing is tried 12
-  times over about 24 hours, instead of 5 times over 15 minutes. Between the
-  later attempts it shows as `pending` with the time of the next one, and an
-  owner can redeliver it at once. Test events keep 5 attempts.
-- [Failed jobs](webhooks.html#what-to-do-about-a-failed-job): the new field
-  `recovery` says what to do about a job that ended without success. It is on
-  `GET /v1/sync-jobs/{id}`, the job list and the `sync_job.dead_lettered`
-  webhook. The PHP, TypeScript and Python SDKs read it with
-  `SyncJob::recovery()`.
-- Webhooks: a job that ends in the runtime's own recovery paths (for example
-  after its deliveries ran out) now sends its `sync_job.dead_lettered` event,
-  and an event that could not be recorded when the job ended is sent later
-  instead of lost.
-- [Accounting API](accounting-operations.html#errors), QuickBooks: a new job
-  error `accounting.write_not_applied`. Support can now check a write that had
-  no confirmed result and end it as not applied; send the change again under a
-  new id. Before, it stayed `accounting.write_uncertain`. The decision tables
-  of all SDKs know it.
-- Finished jobs of operations that write nothing for your customer (reads,
-  Context API jobs, record snapshots and matches) and PBX jobs are removed 90
-  days after their last change, 180 days if they failed, also when they were
-  sent with an `idempotency_key`. Until then an exact retry returns the original
-  job as before, except for a PBX write, whose key is remembered for 30 days
-  (unchanged). Jobs of accounting, calendar, meeting and email writes and of
-  shipping labels are still kept.
-  See [Inspect an operation](index.html#inspect-an-operation).

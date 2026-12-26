@@ -180,8 +180,7 @@ Each PBX connection has three settings:
 ```
 
 `PATCH` the same path with `writes_enabled`, `version` or both. Fields left
-out keep their value. (Coming next, not in production yet: `tenant_id` can be
-in the body instead of the query.) Turning writes on needs a connected connection; turning
+out keep their value. (`tenant_id` can be in the body instead of the query.) Turning writes on needs a connected connection; turning
 them off works in any connection status. Sending `server_admin_writes_enabled`
 is `422 telephony.field_not_supported`: an app owner sets it in the developer
 portal, and only while `writes_enabled` is on. Setting `version` on a server
@@ -378,7 +377,7 @@ What every write needs:
 - An `Idempotency-Key` header: 8 to 128 printable ASCII characters, no
   spaces. Use a new key for each change you mean to make. Without it the write
   is `400 request.validation_failed`.
-- Coming next, not in production yet: a `POST` or `PATCH` can carry both in its
+- A `POST` or `PATCH` can carry both in its
   JSON body instead, as `tenant_id` and `idempotency_key`, like the other APIs.
   A value sent in both places must be the same in both. A `DELETE` keeps the
   query parameter and the header.

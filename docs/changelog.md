@@ -1247,3 +1247,11 @@ made; each reached production with the next release after it.
   no confirmed result and end it as not applied; send the change again under a
   new id. Before, it stayed `accounting.write_uncertain`. The decision tables
   of all SDKs know it.
+- Finished jobs of operations that write nothing for your customer (reads,
+  Context API jobs, record snapshots and matches) and PBX jobs are removed 90
+  days after their last change, 180 days if they failed, also when they were
+  sent with an `idempotency_key`. Until then an exact retry returns the original
+  job as before, except for a PBX write, whose key is remembered for 30 days
+  (unchanged). Jobs of accounting, calendar, meeting and email writes and of
+  shipping labels are still kept.
+  See [Inspect an operation](index.html#inspect-an-operation).

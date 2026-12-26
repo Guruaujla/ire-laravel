@@ -435,6 +435,8 @@ A write is sent to the PBX at most once.
 - The same `Idempotency-Key` with the same request answers the same write
   (`idempotent_replay: true`), finished or not. The same key with a different
   request is `409 telephony.idempotency_conflict`.
+- A key is remembered for **30 days** after its request. Sent again after that,
+  it is a new write and reaches the PBX again.
 - If your own call ends without an answer (a timeout, a dropped connection),
   send the same request again with the same key. It finds the write or starts
   it, and never sends it twice. A write can take up to about 3 minutes to

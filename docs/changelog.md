@@ -1189,6 +1189,11 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Accounting API](accounting-operations.html): the same request sent several
+  times at the same moment (same `idempotency_key`, same body) will no longer be
+  refused because of the record its own first copy just created: the slower copy
+  gets the same job. Today it can, rarely, get `409 accounting.document_exists`.
+  Nothing was created twice before either.
 - PHP, TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. The TypeScript and
   Python SDKs gain `Calendar` and `Meetings`. The new `telephony.*` and calendar

@@ -59,11 +59,6 @@ made; each reached production with the next release after it.
   `tenant_id` query parameter and the `Idempotency-Key` header keep working.
 - [Calendar API](calendar.html#read-events): the calendar and event lists
   also take `limit` (1 to 100), like the other APIs. `page_size` keeps working.
-- [Calendar API](calendar.html): the person's permission is checked once
-  more right before a change is sent to Google. A change accepted just before
-  the person took the permission away ends with
-  `calendar.insufficient_scopes` or `calendar.reconnect_required`, and nothing
-  is sent.
 - Error codes: refusals with a `telephony.*` code, and the calendar codes that
   had none, carry `decision` and `retryable` like the other APIs. `409
   telephony.connection_not_active` is now marked as not worth resending until
@@ -1189,6 +1184,16 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Meetings API](meetings.html), [Calendar API](calendar.html) and
+  [Email API](email.html): creating, changing, ending or deleting a meeting or
+  an event, and sending an email, finishes sooner: by about half a second in our
+  tests. Requests, answers and error codes stay the same.
+- [Calendar API](calendar.html#failed-writes): the person's permission is
+  checked once more right before a change is sent to Google. A change accepted
+  just before the person took the permission away fails with
+  `calendar.insufficient_scopes` or `calendar.connection_not_active`, and nothing
+  is sent. (This was listed under 2026-12-27 by mistake; it is not in production
+  yet.)
 - [Accounting API](accounting-operations.html): the same request sent several
   times at the same moment (same `idempotency_key`, same body) will no longer be
   refused because of the record its own first copy just created: the slower copy

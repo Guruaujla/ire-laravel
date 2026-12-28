@@ -1188,6 +1188,12 @@ made; each reached production with the next release after it.
   [Email API](email.html): creating, changing, ending or deleting a meeting or
   an event, and sending an email, finishes sooner: by about half a second in our
   tests. Requests, answers and error codes stay the same.
+- [Meetings API](meetings.html) and [Calendar API](calendar.html): a change
+  starts right away instead of waiting its turn in a queue. In our tests that
+  saved about another half second, and the slowest change took 3.5 seconds
+  instead of 9.1. When two changes arrive on one connection at the same moment,
+  the second still waits in the queue. Requests, answers and error codes stay
+  the same.
 - [Calendar API](calendar.html#failed-writes): the person's permission is
   checked once more right before a change is sent to Google. A change accepted
   just before the person took the permission away fails with

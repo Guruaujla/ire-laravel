@@ -1184,6 +1184,11 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Accounting API](accounting-operations.html): saving a customer, an item, an
+  invoice or a payment in QuickBooks, and an invoice or a payment in Xero,
+  finishes sooner. In our tests a QuickBooks payment went from about 17 to 7
+  seconds, an invoice from 14 to 7 and a customer from 11 to 6; a Xero invoice
+  went from 8 to 5. Requests, answers, webhooks and error codes stay the same.
 - [Meetings API](meetings.html), [Calendar API](calendar.html) and
   [Email API](email.html): creating, changing, ending or deleting a meeting or
   an event, and sending an email, finishes sooner: by about half a second in our

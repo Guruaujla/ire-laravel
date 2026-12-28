@@ -15,6 +15,37 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-28: production release
+
+- [Accounting API](accounting-operations.html): saving a customer, an item, an
+  invoice or a payment in QuickBooks, and an invoice or a payment in Xero,
+  finishes sooner. In our tests a QuickBooks payment went from about 17 to 7
+  seconds, an invoice from 14 to 7 and a customer from 11 to 6; a Xero invoice
+  went from 8 to 5. Requests, answers, webhooks and error codes stay the same.
+- [Meetings API](meetings.html), [Calendar API](calendar.html) and
+  [Email API](email.html): creating, changing, ending or deleting a meeting or
+  an event, and sending an email, finishes sooner: by about half a second in our
+  tests. Requests, answers and error codes stay the same.
+- [Meetings API](meetings.html) and [Calendar API](calendar.html): a change
+  starts right away instead of waiting its turn in a queue. In our tests that
+  saved about another half second, and the slowest change took 3.5 seconds
+  instead of 9.1. When two changes arrive on one connection at the same moment,
+  the second still waits in the queue. Requests, answers and error codes stay
+  the same.
+- [Calendar API](calendar.html#failed-writes): the person's permission is
+  checked once more right before a change is sent to Google. A change accepted
+  just before the person took the permission away fails with
+  `calendar.insufficient_scopes` or `calendar.connection_not_active`, and nothing
+  is sent. (This was listed under 2026-12-27 by mistake.)
+- [Accounting API](accounting-operations.html): the same request sent several
+  times at the same moment (same `idempotency_key`, same body) is no longer
+  refused because of the record its own first copy just created: the slower copy
+  gets the same job. Before, it could, rarely, get `409 accounting.document_exists`.
+  Nothing was created twice before either.
+- [Accounting API](accounting-operations.html), Xero: after several saves at
+  once, the stored status of an invoice or a payment is up to date within a few
+  minutes. Before, it could take more than 10.
+
 ## 2026-12-27: production release
 
 - [Meetings API](meetings.html) and [Calendar API](calendar.html): creating,
@@ -1184,32 +1215,6 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
-- [Accounting API](accounting-operations.html): saving a customer, an item, an
-  invoice or a payment in QuickBooks, and an invoice or a payment in Xero,
-  finishes sooner. In our tests a QuickBooks payment went from about 17 to 7
-  seconds, an invoice from 14 to 7 and a customer from 11 to 6; a Xero invoice
-  went from 8 to 5. Requests, answers, webhooks and error codes stay the same.
-- [Meetings API](meetings.html), [Calendar API](calendar.html) and
-  [Email API](email.html): creating, changing, ending or deleting a meeting or
-  an event, and sending an email, finishes sooner: by about half a second in our
-  tests. Requests, answers and error codes stay the same.
-- [Meetings API](meetings.html) and [Calendar API](calendar.html): a change
-  starts right away instead of waiting its turn in a queue. In our tests that
-  saved about another half second, and the slowest change took 3.5 seconds
-  instead of 9.1. When two changes arrive on one connection at the same moment,
-  the second still waits in the queue. Requests, answers and error codes stay
-  the same.
-- [Calendar API](calendar.html#failed-writes): the person's permission is
-  checked once more right before a change is sent to Google. A change accepted
-  just before the person took the permission away fails with
-  `calendar.insufficient_scopes` or `calendar.connection_not_active`, and nothing
-  is sent. (This was listed under 2026-12-27 by mistake; it is not in production
-  yet.)
-- [Accounting API](accounting-operations.html): the same request sent several
-  times at the same moment (same `idempotency_key`, same body) will no longer be
-  refused because of the record its own first copy just created: the slower copy
-  gets the same job. Today it can, rarely, get `409 accounting.document_exists`.
-  Nothing was created twice before either.
 - PHP, TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. The TypeScript and
   Python SDKs gain `Calendar` and `Meetings`. The new `telephony.*` and calendar

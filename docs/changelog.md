@@ -1215,6 +1215,10 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Accounting API](accounting-operations.html), QuickBooks: changing or voiding
+  an invoice, and voiding a payment, will finish sooner. Today such a request
+  often waits more than 10 seconds longer than needed. Requests, answers and
+  error codes stay the same.
 - PHP, TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. The TypeScript and
   Python SDKs gain `Calendar` and `Meetings`. The new `telephony.*` and calendar

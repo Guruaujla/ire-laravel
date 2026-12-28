@@ -1225,6 +1225,15 @@ made; each reached production with the next release after it.
   the void. Today both can still show the amount that was owed before the void.
   A voided prepayment reads `0.00` too. An invoice voided earlier may send one
   more event with the corrected balance.
+- [Accounting API](accounting-operations.html) (Xero): a new invoice will be
+  accepted sooner, above all when several are sent at once. The tax rates it is
+  checked against may be up to 5 minutes old, so two answers change. When a rate
+  was changed, switched off or removed in Xero in those minutes and the invoice
+  still fits the old one, the request is accepted with `202` and its job fails
+  with `accounting.tax_mismatch`; today the request itself is refused with a
+  `409`. When Xero can't give its rates for a moment, the request can be
+  accepted and its job waits for them; today it is refused with a `503` or
+  `429`. Nothing is written to Xero on a wrong rate, then as now.
 - PHP, TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. The TypeScript and
   Python SDKs gain `Calendar` and `Meetings`. The new `telephony.*` and calendar

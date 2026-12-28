@@ -1011,7 +1011,8 @@ Other reads:
 
 - `GET …/documents/{invoice|payment|prepayment}/{erp_id}?tenant_id=…` re-reads the
   provider: current `revision`, `status`, `total_amount`, `balance` (for a
-  prepayment, the credit not yet applied). For an
+  prepayment, the credit not yet applied; `0.00` once an invoice or prepayment
+  is `voided`). For an
   invoice it also returns `net_amount`, `total_tax` and `tax_lines` from that
   read (`tax_lines` is `null` when a rate on the invoice is not mapped to an
   ERP tax code), so you can backfill `before.totals` for invoices created

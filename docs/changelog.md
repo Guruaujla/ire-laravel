@@ -1219,6 +1219,12 @@ made; each reached production with the next release after it.
   an invoice, and voiding a payment, will finish sooner. Today such a request
   often waits more than 10 seconds longer than needed. Requests, answers and
   error codes stay the same.
+- [Accounting API](accounting-operations.html) (Xero): the `balance` of a voided
+  invoice will be `0.00` in the document read and in the
+  `accounting.document.status_changed` event, as it already is in the result of
+  the void. Today both can still show the amount that was owed before the void.
+  A voided prepayment reads `0.00` too. An invoice voided earlier may send one
+  more event with the corrected balance.
 - PHP, TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. The TypeScript and
   Python SDKs gain `Calendar` and `Meetings`. The new `telephony.*` and calendar

@@ -15,6 +15,21 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-29: PHP SDK and Laravel package 1.22.0
+
+- The Laravel package waits 30 seconds for an answer by default instead of 15.
+  If you published `config/integration-runtime.php`, change the 15 in it
+  yourself. The PHP SDK sets no limit of its own.
+- `SyncJob::recovery()`: what to do about a job that ended without success.
+- `JobOutcome`: one set of job end states and one answer to "send it again?" for
+  every API's jobs. `RuntimeProblemException::decision()` knows the
+  `telephony.*` codes, the newer `calendar.*` codes and 11 more. A PBX that is
+  busy or did not answer is now `retry_same_request` with the same
+  `Idempotency-Key`; it was `stop_and_reconcile`.
+- `Calendar::calendars()` and `events()` take `limit`, and `$stage` of
+  `MeetingArtifactsReady` can be `updated`.
+- The Laravel package requires the SDK at `^1.22.0`.
+
 ## 2026-12-29: second production release
 
 - [Accounting API](accounting-operations.html) (Xero): a new invoice is accepted
@@ -34,10 +49,10 @@ made; each reached production with the next release after it.
   in Xero first waits up to 15 seconds in all for its turn, then answers `429`.
   Before, a payment got that `429` within a few seconds, while a new or changed
   invoice could wait up to 25 seconds for each check. Allow at least 30 seconds
-  for saves in your client; the default in our Laravel, TypeScript and Python
-  SDKs is 15, and 30 from their next version. After a client timeout, send the
-  same request again with the same `idempotency_key`: it returns the same job and
-  never writes twice.
+  for saves in your client; the default in our Laravel package is 30 from
+  1.22.0 (15 before), and in our TypeScript and Python SDKs 30 from their next
+  version. After a client timeout, send the same request again with the same
+  `idempotency_key`: it returns the same job and never writes twice.
 - A refused replay (`409` on `POST /v1/sync-jobs/{id}/replay`) carries
   `recovery`: [what to do about the job](webhooks.html#what-to-do-about-a-failed-job)
   instead. It is `stop_and_reconcile` when a replacement job may still run
@@ -1298,11 +1313,11 @@ made; each reached production with the next release after it.
 - [Telephony API](telephony.html#default-caller-id-of-an-extension) (FusionPBX):
   extensions gain `caller_id_number` and `caller_id_name`, the default caller ID
   of their outbound calls. You can read, set and clear them.
-- PHP, TypeScript and Python SDKs, next release: one set of job end states and
-  one answer to "send it again?" for every API's jobs. The TypeScript and
-  Python SDKs gain `Calendar` and `Meetings`. The new `telephony.*` and calendar
-  decisions and `accounting.write_not_applied` are in their tables, and
-  `SyncJob::recovery()` reads a failed job's `recovery`.
+- TypeScript and Python SDKs, next release: one set of job end states and
+  one answer to "send it again?" for every API's jobs. They gain
+  `Calendar` and `Meetings`. The new `telephony.*` and calendar decisions and
+  `accounting.write_not_applied` are in their tables, and `SyncJob::recovery()`
+  reads a failed job's `recovery`.
 - [Email API](email.html#send-email-from-outlook): people on Microsoft 365
   connect their Outlook mailbox (`provider_key` `microsoft-mail`) and send
   with the same code as Gmail, with messages up to 35 MB. `GET /v1/email/providers` gains
@@ -1347,9 +1362,10 @@ made; each reached production with the next release after it.
 - [Shipping API](shipping.html), UPS first: prices, labels, voids and tracking
   on your customer's own carrier account, with the same code for every carrier.
   A label is bought at most once per `idempotency_key`, and a lost answer is
-  never sent again. Eight opt-in `shipping.*` webhooks. The next PHP SDK and
-  Laravel package, and the TypeScript and Python SDKs, get a `Shipping` client;
-  Laravel also gets the events `ShippingShipmentChanged` and
+  never sent again. Eight opt-in `shipping.*` webhooks. The PHP SDK and
+  Laravel package 1.22.0 have a `Shipping` client, and the next TypeScript and
+  Python SDKs get one;
+  Laravel also has the events `ShippingShipmentChanged` and
   `ShippingTrackingUpdated`. The developer MCP gets `list_shipping_operations`,
   `get_shipping_operation_example` and `validate_shipping_request`. It opens
   app by app: ask support first.

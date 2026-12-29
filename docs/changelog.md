@@ -1215,6 +1215,18 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Telephony API](telephony.html#writes): saves sent at the same moment for one
+  PBX customer will finish sooner. Today they all wait in a queue, and two of
+  them can take 10 seconds or more. The next save will start as soon as the one
+  before it is done. In our tests on a PBXware server two saves at the same
+  moment finished in about 3 and 5 seconds. Four or more at once can still go
+  through the queue. Requests and answers stay the same.
+- [Telephony API](telephony.html#writes-on-the-same-object): changes to the same
+  object that wait in the queue will be sent in the order we stored them. A
+  write that has not been sent 30 minutes after it was accepted will fail with
+  `telephony.write_not_started` and will not be sent later. Changes sent within
+  a few seconds of each other can still be stored in another order, so keep
+  waiting for the answer to one change before you send the next.
 - [Accounting API](accounting-operations.html), QuickBooks: changing or voiding
   an invoice, and voiding a payment, will finish sooner. Today such a request
   often waits more than 10 seconds longer than needed. Requests, answers and

@@ -1254,13 +1254,25 @@ made; each reached production with the next release after it.
 
 - [Accounting API](accounting-operations.html) (Xero): a new invoice will be
   accepted sooner, above all when several are sent at once. The tax rates it is
-  checked against may be up to 5 minutes old, so two answers change. When a rate
-  was changed, switched off or removed in Xero in those minutes and the invoice
-  still fits the old one, the request is accepted with `202` and its job fails
-  with `accounting.tax_mismatch`; today the request itself is refused with a
-  `409`. When Xero can't give its rates for a moment, the request can be
-  accepted and its job waits for them; today it is refused with a `503` or
-  `429`. Nothing is written to Xero on a wrong rate, then as now.
+  checked against may be up to 5 minutes old, so two answers change:
+  - When a rate was changed, switched off or removed in Xero in those minutes
+    and the invoice still fits the old one, the request is accepted with `202`
+    and its job fails with `accounting.tax_mismatch`. Today the request itself
+    is refused with a `409`; for a rate switched off or removed that is
+    `accounting.mapping_missing`.
+  - When Xero can't give its rates for a moment, the request can be accepted and
+    its job waits for them. Today it is refused with a `503` or `429`.
+
+  Nothing is written to Xero on a wrong rate, then as now.
+- [Accounting API](accounting-operations.html) (Xero): when the calls we may make
+  to a connection's Xero run out for a moment, a write that must check something
+  in Xero first will wait up to 15 seconds in all for its turn, then answer
+  `429`. Today a payment gets that `429` within a few seconds, while a new or
+  changed invoice can wait up to 25 seconds for each check. Allow at
+  least 30 seconds for saves in your client; the default in our Laravel,
+  TypeScript and Python SDKs is 15. After a client timeout, send the same
+  request again with the same `idempotency_key`: it returns the same job and
+  never writes twice.
 - A refused replay (`409` on `POST /v1/sync-jobs/{id}/replay`) will carry
   `recovery`: [what to do about the job](webhooks.html#what-to-do-about-a-failed-job)
   instead. It is `stop_and_reconcile` when a replacement job may still run

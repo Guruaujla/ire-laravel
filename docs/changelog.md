@@ -1287,6 +1287,10 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Telephony API](telephony.html#reads) (PBXware): call records filtered by
+  `direction` work when you also send `extension`. Today this filter always
+  fails. Without `extension` the answer will be a clear
+  `422 telephony.validation_failed`.
 - [Telephony API](telephony.html#caller-id-in-call-records): call records gain
   `caller_id_number` and `caller_id_name` (the outside number an outbound call
   went out with), `dialed_number`, `sip_call_id` and `hangup_cause`. PBXware

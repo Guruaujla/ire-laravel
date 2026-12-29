@@ -271,7 +271,9 @@ Time windows are RFC 3339 with seconds and an offset
 - `cdrs` needs `start` and `end`, at most 31 days apart, and also takes
   `extension` and `direction` (`inbound`, `outbound`, `local`; PBXware
   takes only `inbound` and `outbound`, and refuses `local` with
-  `422 telephony.field_not_supported`).
+  `422 telephony.field_not_supported`). On PBXware send `direction` together
+  with an `extension` number; without one it is refused with
+  `422 telephony.validation_failed`.
   See [Caller ID in call records](#caller-id-in-call-records).
 - `recordings` takes `start` and `end` (both or neither, at most 31 days);
   without them it reads the last 31 days.

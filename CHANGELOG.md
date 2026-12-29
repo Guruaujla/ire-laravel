@@ -2,16 +2,30 @@
 
 Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
-## Unreleased
+## 1.22.0 (2026-12-29)
+
+Requires `ezee/integration-runtime-sdk` `^1.22.0`.
+Parts for the Shipping API and Outlook mailboxes are in this version too, but
+those APIs are not available in production yet; see Coming next below.
+
+- The default request timeout is 30 seconds instead of 15
+  (`INTEGRATION_RUNTIME_TIMEOUT`).
+  A save can wait up to 15 seconds for its turn before the runtime answers, so
+  15 seconds could give up on a request that was then accepted. After a timeout,
+  send the same request again with the same `idempotency_key`: it returns the
+  same job and never writes twice. If you published
+  `config/integration-runtime.php`, change the 15 in it yourself.
+- `IntegrationRuntime::calendar()`: the calendar and event lists take `limit` (1 to 100) as well as
+  `page_size`.
+- `MeetingArtifactsReady`: `$stage` can be `updated`, a new file after `final`.
+  Older versions dispatch it too.
+
+### Coming next (not available in production yet)
 
 - `IntegrationRuntime::shipping()`: rates, labels, voids and tracking on a customer's own carrier
-  account (UPS first). Needs the next PHP SDK. The Shipping API is not available in production yet.
+  account (UPS first). The Shipping API is not available in production yet.
 - New events `ShippingShipmentChanged` (`shipping.shipment.*`) and `ShippingTrackingUpdated`
   (`shipping.tracking.updated`), both opt-in on the webhook. `docs/shipping.md`: the guide.
-- `IntegrationRuntime::calendar()`: the calendar and event lists take `limit` (1 to 100) as well as
-  `page_size`, from the next PHP SDK. The runtime side is not in production yet.
-- `MeetingArtifactsReady`: `$stage` can be `updated`, a new file after `final`.
-  Older versions dispatch it too. Not in production yet.
 - `docs/email.md`: connecting Outlook mailboxes (Microsoft 365), and reading
   them. Not in production yet.
 - New `EmailMessageChanged` event for `email.message.received`,

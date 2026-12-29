@@ -177,7 +177,9 @@ it requires the SDK at `^1.18.0`, which adds the `waiting` outbox state,
 `retryable()`, `resendWhen()` and `Accounting::waitingWrites()`. From 1.19.0
 it requires the SDK at `^1.19.0`, which adds `Telephony` for `telephony()`.
 From 1.21.0 it requires the SDK at `^1.21.0`, which adds watches to `context()`
-and the constants of the two `context.record.*` events.
+and the constants of the two `context.record.*` events. From 1.22.0 it requires
+the SDK at `^1.22.0`, which adds `Shipping` for `shipping()` (not available in
+production yet) and `limit` on the calendar and event lists.
 
 Each `SyncJob*` event has `tenantId`, `jobId`, `status`, `operationKey`,
 `externalObjectId`, `lastErrorCode`, `source` (`webhook` or `poll`) and `job`.

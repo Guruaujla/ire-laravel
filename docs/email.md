@@ -999,8 +999,8 @@ code of its own is `email.provider_error`, and the runtime's own reason is in
 | Connect, send, `waitFor()`, `decisionFor()`, `sent()` | 1.16.0 or later | 0.2.0 or later |
 | Attachments (`uploadAttachment()`, `uploadAttachmentFile()`) | 1.17.0 or later | 0.2.0 or later |
 | `connectResult()` (signed connect outcome) | 1.17.0 or later | 0.2.0 or later |
-| Outlook (`microsoft-mail`) | the next release after 1.21.0 | 0.2.0 or later |
-| Reading a mailbox (`messages()`, `message()`, `downloadAttachment()`) | the next release after 1.21.0 | 0.2.0 or later |
+| Outlook (`microsoft-mail`) | 1.22.0 or later | 0.2.0 or later |
+| Reading a mailbox (`messages()`, `message()`, `downloadAttachment()`) | 1.22.0 or later | 0.2.0 or later |
 
 With an older SDK, call the endpoint directly with a signed request. The
 TypeScript SDK has no `uploadAttachmentFile()` (it runs in browsers and

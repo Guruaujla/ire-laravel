@@ -350,5 +350,5 @@ carries the code in its `error`, and a connection that gave no rates has it in
 
 ## SDK versions
 
-`Shipping` comes with the next release after 1.21.0 of the PHP SDK and the
-Laravel package, and with 0.2.0 of the TypeScript and Python SDKs.
+`Shipping` comes with 1.22.0 of the PHP SDK and the Laravel package, and with
+0.2.0 of the TypeScript and Python SDKs.

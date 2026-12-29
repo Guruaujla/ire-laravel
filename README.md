@@ -240,7 +240,8 @@ mapping: [`docs/accounting-operations.md`](docs/accounting-operations.md) "Error
 
 `.github/workflows/sdk-php-split.yml` mirrors `sdks/php` to `ire-php-sdk` and
 `sdks/laravel` to `ire-laravel` on a `php-sdk-v*` tag of the runtime repository.
-Tag `php-sdk-v1.2.0` publishes `v1.2.0` in both. Never edit the mirrors
+Tag `php-sdk-v1.2.0` publishes `v1.2.0` in both. First join the changelog entries
+(`sdks/changelog.d/README.md` in the runtime repository). Never edit the mirrors
 directly; the next split overwrites their `main`.
 
 ## Development

@@ -135,7 +135,7 @@ POST /v1/shipping/shipments
   `GET /v1/shipping/shipments?external_ref=…` lists them.
 
 The answer is the shipment. The call waits up to 10 seconds for the carrier, so
-give your HTTP client a longer timeout (the SDK default is 15 seconds):
+give your HTTP client a longer timeout (every SDK default is 15 seconds or more):
 
 | `status` | Meaning | Do |
 |---|---|---|

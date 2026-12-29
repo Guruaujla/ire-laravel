@@ -11,7 +11,7 @@ return [
     'secret' => env('INTEGRATION_RUNTIME_SECRET'),
 
     // Seconds before an HTTP call to the runtime gives up.
-    'timeout' => (float) env('INTEGRATION_RUNTIME_TIMEOUT', 15),
+    'timeout' => (float) env('INTEGRATION_RUNTIME_TIMEOUT', 30),
 
     'webhooks' => [
         // Register the receiver route. Add its public HTTPS URL on your app

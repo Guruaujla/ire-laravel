@@ -45,6 +45,11 @@ final class PackageTest extends TestCase
         self::assertInstanceOf(Accounting::class, $this->app->make(Accounting::class));
     }
 
+    public function test_a_request_may_take_30_seconds_by_default(): void
+    {
+        self::assertSame(30.0, $this->app['config']->get('integration-runtime.timeout'));
+    }
+
     public function test_missing_credentials_fail_with_the_env_name(): void
     {
         $this->app['config']->set('integration-runtime.secret', null);

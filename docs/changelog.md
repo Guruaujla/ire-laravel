@@ -35,8 +35,9 @@ made; each reached production with the next release after it.
   Before, a payment got that `429` within a few seconds, while a new or changed
   invoice could wait up to 25 seconds for each check. Allow at least 30 seconds
   for saves in your client; the default in our Laravel, TypeScript and Python
-  SDKs is 15. After a client timeout, send the same request again with the same
-  `idempotency_key`: it returns the same job and never writes twice.
+  SDKs is 15, and 30 from their next version. After a client timeout, send the
+  same request again with the same `idempotency_key`: it returns the same job and
+  never writes twice.
 - A refused replay (`409` on `POST /v1/sync-jobs/{id}/replay`) carries
   `recovery`: [what to do about the job](webhooks.html#what-to-do-about-a-failed-job)
   instead. It is `stop_and_reconcile` when a replacement job may still run

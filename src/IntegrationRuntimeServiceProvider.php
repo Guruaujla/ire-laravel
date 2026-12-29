@@ -40,10 +40,10 @@ final class IntegrationRuntimeServiceProvider extends ServiceProvider
                 return $value;
             };
             $factory = new HttpFactory();
-            $timeout = $config->get('integration-runtime.timeout', 15);
+            $timeout = $config->get('integration-runtime.timeout', 30);
 
             return new Client(
-                new Guzzle(['timeout' => is_numeric($timeout) ? (float) $timeout : 15.0, 'http_errors' => false, 'allow_redirects' => false]),
+                new Guzzle(['timeout' => is_numeric($timeout) ? (float) $timeout : 30.0, 'http_errors' => false, 'allow_redirects' => false]),
                 $factory,
                 $factory,
                 $setting('base_url'),

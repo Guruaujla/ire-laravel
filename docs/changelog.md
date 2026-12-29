@@ -1238,7 +1238,10 @@ made; each reached production with the next release after it.
   day run out while a customer summary is being read, the answer will be
   `429 context.rate_limited` at once, with `Retry-After`. Today it can take
   about 10 seconds longer and be a `200` with the missing parts in
-  `incomplete_fields`.
+  `incomplete_fields`. When only the calls of the minute run out, a summary
+  will wait up to about 4 seconds for more, then answer with
+  `incomplete_fields` as today. Now that wait can reach 10 seconds, so on a
+  busy connection missing parts can become a little more common.
 - PHP, TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. The TypeScript and
   Python SDKs gain `Calendar` and `Meetings`. The new `telephony.*` and calendar

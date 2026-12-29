@@ -650,7 +650,7 @@ Writes (refused before anything is sent):
 | 403 | `telephony.not_available` | Onboarding jobs are not switched on in this environment; use the single writes |
 | 403 | `telephony.writes_disabled` | Turn on the connection's write switch |
 | 403 | `telephony.operation_disabled` | This write is switched off by the runtime |
-| 409 | `telephony.idempotency_conflict` | The key was used for another request; use a new key |
+| 409, on `/workflows/...` 422 | `telephony.idempotency_conflict` | The key was used for another request; use a new key |
 | 409 | `telephony.request_superseded` | A retry of this key replaced the request; send the same request again |
 | 415 | `telephony.json_required` | Send the body with `Content-Type: application/json` |
 | 422 | `telephony.field_not_supported` | Leave out the fields in `fields` (`keys`: the PBXware IVR keys to keep) |

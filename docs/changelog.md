@@ -15,6 +15,43 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-29: production release
+
+- [Telephony API](telephony.html#writes): saves sent at the same moment for one
+  PBX customer finish sooner. Before, they all waited in a queue, and two of
+  them could take 10 seconds or more. Now the next save starts as soon as the one
+  before it is done. In our tests on a PBXware server two saves at the same
+  moment finished in about 3 and 5 seconds. Four or more at once can still go
+  through the queue. Requests and answers stay the same.
+- [Telephony API](telephony.html#writes-on-the-same-object): changes to the same
+  object that wait in the queue are sent in the order we stored them. A write
+  that has not been sent 30 minutes after it was accepted fails with
+  `telephony.write_not_started` and is not sent later. Changes sent within
+  a few seconds of each other can still be stored in another order, so keep
+  waiting for the answer to one change before you send the next.
+- [Accounting API](accounting-operations.html), QuickBooks: changing or voiding
+  an invoice, and voiding a payment, finishes sooner. Before, such a request
+  often waited more than 10 seconds longer than needed. Requests, answers and
+  error codes stay the same.
+- [Accounting API](accounting-operations.html) (Xero): the `balance` of a voided
+  invoice is `0.00` in the document read and in the
+  `accounting.document.status_changed` event, as it already was in the result of
+  the void. Before, both could still show the amount that was owed before the
+  void. A voided prepayment reads `0.00` too. An invoice voided earlier may send
+  one more event with the corrected balance.
+- [Context API](context.html) (Xero): when a connection's Xero calls for the
+  day run out while a customer summary is being read, the answer is
+  `429 context.rate_limited` at once, with `Retry-After`. Before, it could take
+  about 10 seconds longer and be a `200` with the missing parts in
+  `incomplete_fields`. When only the calls of the minute run out, a summary
+  waits up to about 4 seconds for more, then answers with `incomplete_fields` as
+  before. That wait could reach 10 seconds, so on a busy connection missing
+  parts can become a little more common.
+- [Meetings API](meetings.html), [Context API](context.html) and
+  [Accounting API](accounting-operations.html): a request that waits a moment for
+  a connection's call limit goes on as soon as calls are available again. Before,
+  it could, rarely, wait too long and get a `429`.
+
 ## 2026-12-28: production release
 
 - [Accounting API](accounting-operations.html): saving a customer, an item, an
@@ -1215,28 +1252,6 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
-- [Telephony API](telephony.html#writes): saves sent at the same moment for one
-  PBX customer will finish sooner. Today they all wait in a queue, and two of
-  them can take 10 seconds or more. The next save will start as soon as the one
-  before it is done. In our tests on a PBXware server two saves at the same
-  moment finished in about 3 and 5 seconds. Four or more at once can still go
-  through the queue. Requests and answers stay the same.
-- [Telephony API](telephony.html#writes-on-the-same-object): changes to the same
-  object that wait in the queue will be sent in the order we stored them. A
-  write that has not been sent 30 minutes after it was accepted will fail with
-  `telephony.write_not_started` and will not be sent later. Changes sent within
-  a few seconds of each other can still be stored in another order, so keep
-  waiting for the answer to one change before you send the next.
-- [Accounting API](accounting-operations.html), QuickBooks: changing or voiding
-  an invoice, and voiding a payment, will finish sooner. Today such a request
-  often waits more than 10 seconds longer than needed. Requests, answers and
-  error codes stay the same.
-- [Accounting API](accounting-operations.html) (Xero): the `balance` of a voided
-  invoice will be `0.00` in the document read and in the
-  `accounting.document.status_changed` event, as it already is in the result of
-  the void. Today both can still show the amount that was owed before the void.
-  A voided prepayment reads `0.00` too. An invoice voided earlier may send one
-  more event with the corrected balance.
 - [Accounting API](accounting-operations.html) (Xero): a new invoice will be
   accepted sooner, above all when several are sent at once. The tax rates it is
   checked against may be up to 5 minutes old, so two answers change. When a rate
@@ -1246,14 +1261,6 @@ made; each reached production with the next release after it.
   `409`. When Xero can't give its rates for a moment, the request can be
   accepted and its job waits for them; today it is refused with a `503` or
   `429`. Nothing is written to Xero on a wrong rate, then as now.
-- [Context API](context.html) (Xero): when a connection's Xero calls for the
-  day run out while a customer summary is being read, the answer will be
-  `429 context.rate_limited` at once, with `Retry-After`. Today it can take
-  about 10 seconds longer and be a `200` with the missing parts in
-  `incomplete_fields`. When only the calls of the minute run out, a summary
-  will wait up to about 4 seconds for more, then answer with
-  `incomplete_fields` as today. Now that wait can reach 10 seconds, so on a
-  busy connection missing parts can become a little more common.
 - PHP, TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. The TypeScript and
   Python SDKs gain `Calendar` and `Meetings`. The new `telephony.*` and calendar

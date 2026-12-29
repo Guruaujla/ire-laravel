@@ -272,6 +272,7 @@ Time windows are RFC 3339 with seconds and an offset
   `extension` and `direction` (`inbound`, `outbound`, `local`; PBXware
   takes only `inbound` and `outbound`, and refuses `local` with
   `422 telephony.field_not_supported`).
+  See [Caller ID in call records](#caller-id-in-call-records).
 - `recordings` takes `start` and `end` (both or neither, at most 31 days);
   without them it reads the last 31 days.
 - `stats` needs `start` and `end`, at most 366 days apart.
@@ -288,6 +289,29 @@ Send `sip-credentials` the PBX tenant `id` and the extension `id`. On
 PBXware it takes ids only: an extension number or a PBX tenant code or name
 is not looked up (no matching id answers `404 telephony.not_found`),
 because an old PBXware id can equal another extension's number.
+
+### Caller ID in call records
+
+Five fields of a `cdrs` record. Not in production yet: see
+[Coming next](changelog.html#coming-next-not-in-production-yet).
+
+| Field | FusionPBX | PBXware |
+|---|---|---|
+| `caller_id_number` | Outbound calls: the outside number the PBX sent | Outbound calls: the same |
+| `caller_id_name` | The name sent with it | The name sent with it |
+| `dialed_number` | Inbound calls: the outside number the caller rang, when the PBX recorded it | Always `null`: `to_number` can be the number rung or the phone that rang |
+| `sip_call_id` | The SIP Call-ID of the leg that started the call | Always `null` |
+| `hangup_cause` | The PBX's own text, such as `NORMAL_CLEARING` | Always `null` |
+
+- `caller_id_number` is never an extension. It is `null` when the PBX recorded
+  no outside number, for example when the extension has no outbound caller ID.
+- It is the number the PBX handed to the carrier. A carrier can replace it, and
+  the call record does not show that.
+- `sip_call_id` is the phone's own leg on outbound and local calls. On inbound
+  calls it is the carrier's leg, so it does not match the phone that answered.
+- `from_number` did not change. On FusionPBX it holds the extension while no
+  outbound caller ID is set, and the outside number once one is. Use
+  `extension` to know who called.
 
 ### Lists for writes
 

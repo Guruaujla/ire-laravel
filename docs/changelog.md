@@ -1286,6 +1286,10 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Telephony API](telephony.html#caller-id-in-call-records): call records gain
+  `caller_id_number` and `caller_id_name` (the outside number an outbound call
+  went out with), `dialed_number`, `sip_call_id` and `hangup_cause`. PBXware
+  reports only the first two. The fields you read today do not change.
 - PHP, TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. The TypeScript and
   Python SDKs gain `Calendar` and `Meetings`. The new `telephony.*` and calendar

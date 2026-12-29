@@ -1150,11 +1150,11 @@ across organisations). It removes only this organisation's Xero connection.
   as stale. Changes made in Xero after the last status event are not seen
   either. Re-read the documents you care about (`GET /v1/accounting/...`)
   before you disconnect.
-- `409 connection.recovery_pending` means writes to this connection are in
-  doubt and an operator must settle them first. The body counts them
-  (`invoice_writes`, `adjustment_writes`, `master_commands`); nothing was
-  changed. Retry with the same idempotency key after the operator has
-  finished.
+- `409 connection.recovery_pending` means writes to this connection are
+  still running or in doubt. The body counts them (`invoice_writes`,
+  `adjustment_writes`, `master_commands`); nothing was changed. Wait until your
+  own jobs on the connection have ended, then retry with the same idempotency
+  key. If it is still refused, an operator must settle the writes first.
 - `503 oauth.disconnect_retryable` means retry with the same idempotency key
   and fresh HMAC values.
 

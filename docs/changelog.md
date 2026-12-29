@@ -1261,6 +1261,17 @@ made; each reached production with the next release after it.
   `409`. When Xero can't give its rates for a moment, the request can be
   accepted and its job waits for them; today it is refused with a `503` or
   `429`. Nothing is written to Xero on a wrong rate, then as now.
+- A refused replay (`409` on `POST /v1/sync-jobs/{id}/replay`) will carry
+  `recovery`: [what to do about the job](webhooks.html#what-to-do-about-a-failed-job)
+  instead. It is `stop_and_reconcile` when a replacement job may still run
+  (poll the one in `instance`), and `null` when there is nothing to recover.
+- Eleven more error codes will carry `decision` and `retryable` in the body,
+  among them `credentials.busy` and `quickbooks.status.*`
+  codes: send the same request again. The next SDKs give the same answer. The
+  advice for four codes is corrected: `connect.access_change_blocked` can be
+  sent again once the running work has finished; `connection.recovery_pending`,
+  `master.not_found` and `sync_job.replay_in_progress` should not be sent again
+  on a timer.
 - PHP, TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. The TypeScript and
   Python SDKs gain `Calendar` and `Meetings`. The new `telephony.*` and calendar

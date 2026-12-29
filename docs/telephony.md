@@ -313,6 +313,20 @@ Five fields of a `cdrs` record. Not in production yet: see
   outbound caller ID is set, and the outside number once one is. Use
   `extension` to know who called.
 
+### Default caller ID of an extension
+
+An extension has `caller_id_number` and `caller_id_name`: the outside number and
+name its outbound calls go out with. FusionPBX only; on PBXware both read `null`
+and a write that has them is refused with `422 telephony.field_not_supported`.
+Not in production yet.
+
+- Set them when you create or update the extension. Send `null` to clear one; an
+  empty string is refused.
+- The number is 7 to 15 digits, with or without a leading `+`, and is sent as
+  you write it. Use the form your carrier expects.
+- `null` means the extension has no number of its own. The PBX can still use one
+  that is set for the whole PBX tenant, which this API does not show.
+
 ### Lists for writes
 
 - `packages` (PBXware): each package's `name` is what a PBX tenant create or

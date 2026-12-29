@@ -1234,6 +1234,11 @@ made; each reached production with the next release after it.
   `409`. When Xero can't give its rates for a moment, the request can be
   accepted and its job waits for them; today it is refused with a `503` or
   `429`. Nothing is written to Xero on a wrong rate, then as now.
+- [Context API](context.html) (Xero): when a connection's Xero calls for the
+  day run out while a customer summary is being read, the answer will be
+  `429 context.rate_limited` at once, with `Retry-After`. Today it can take
+  about 10 seconds longer and be a `200` with the missing parts in
+  `incomplete_fields`.
 - PHP, TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. The TypeScript and
   Python SDKs gain `Calendar` and `Meetings`. The new `telephony.*` and calendar

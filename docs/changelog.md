@@ -1311,10 +1311,14 @@ made; each reached production with the next release after it.
     one call share one. The main record of a call keeps the id you have now.
   - New `call_id`, the same on all records of a call (`null` on FusionPBX), and
     `ring_seconds`, the time before the answer.
+  - **Changed counts, PBXware:** `stats` counts calls. Today it counts records, so
+    a call with several records counts more than once, and so can its talk time.
   - PBXware: the `extension` filter also returns the calls that the extension
     made with another caller ID. Today they are missing.
 - [Telephony API](telephony.html#pbx-differences) (PBXware): an IVR key that goes
-  to a queue reads `queue`. Today it reads `ring_group`.
+  to a queue reads `queue`. Today it reads `ring_group`. An IVR name with a
+  hyphen or other ASCII punctuation is refused before the
+  write, and `field_rules` names the rule. Today the PBX refuses it.
 - [Accounting API](accounting-operations.html) and
   `POST /v1/operations/execute`: a date that does not exist, such as
   `2026-13-40`, is refused with `400 request.validation_failed` and nothing is

@@ -300,11 +300,12 @@ because an old PBXware id can equal another extension's number.
 The PBXware changes below, `call_id` and `ring_seconds` are not in production
 yet: see [Coming next](changelog.html#coming-next-not-in-production-yet).
 
-One call can have several records: one per leg or retry. `stats` counts records.
+One call can have several records: one per leg or retry. On PBXware an inbound
+call can have one to the number rung and one to the phone.
 
 | Field | FusionPBX | PBXware |
 |---|---|---|
-| `id` | The id of the record | The id of the record. The main record of a call has the call's id; its other records have a longer one |
+| `id` | The id of the record | The id of the record |
 | `call_id` | Always `null`: the PBX does not link the records of a call | The id of the call, the same on all its records |
 | `duration_seconds` | Talk time | Talk time |
 | `ring_seconds` | Time before the answer | Time before the answer |
@@ -312,15 +313,25 @@ One call can have several records: one per leg or retry. `stats` counts records.
 
 - Store call records by `id`. Group them by `call_id` where it is not `null`.
   `null` does not mean that the call has one record.
-- The main record is the one with the most talk time, then the longest one. If
-  the PBX adds a longer record of the same call later, that one becomes the main
-  record. So read a call again some minutes after it ended, and replace all
-  records of its `call_id`.
+- PBXware does not link the two records of an inbound call. We group them by
+  matching caller, times and ids, so they may, rarely, keep two `call_id` values.
+- With paging, the records of one call can fall on two pages. Read all pages
+  before you group.
+- On PBXware the `id` of a record can change when the PBX adds a longer record of
+  the same call later. So read a call again some minutes after it ended, and
+  replace all records of its `call_id`.
 - Talk time starts when something answers: a person, a menu or voicemail. It is
   `0` when nothing answered; `ring_seconds` is then the whole length of the call.
 - `duration_seconds` and `ring_seconds` together are the time from `start_time`
   to `end_time`.
-- `stats` adds up talk time too.
+- `stats` counts calls: records with the same `call_id` are one call, and talk
+  time that runs side by side counts once. A record without a `call_id` counts
+  as a call. A call whose records start on both sides of the window's edge
+  counts in both windows.
+- FusionPBX can mark a call `missed` that has an `answer_time` and talk time:
+  the PBX says the phone missed it, but something answered. `stats` counts such
+  a call as missed and includes its talk time in `total_duration_seconds`, not in
+  the average.
 - The `duration_seconds` of a recording is the length the PBX reports for the
   recording. On PBXware it includes ringing, so it can be more than the talk time.
 
@@ -596,6 +607,9 @@ update, delete and a create of a number already taken each sent its event.
   `options` leave out a key the menu has now is refused before anything is
   stored: `422 telephony.field_not_supported` with `fields=options` and the
   missing keys in `keys`. Send every current key, or leave `options` out.
+- PBXware takes only letters, digits, spaces and `_` in an IVR name. A hyphen
+  or other ASCII punctuation is refused with `422 telephony.validation_failed`
+  before anything is sent.
 - PBXware stores an IVR key to a queue and one to a ring group in the same way.
   The API compares the number with the PBX tenant's queues, and answers `queue`
   or `ring_group` (not in production yet: today both read `ring_group`).

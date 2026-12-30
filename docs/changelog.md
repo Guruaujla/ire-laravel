@@ -1302,6 +1302,36 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Accounting API](accounting-operations.html) (QuickBooks): when an invoice was
+  written but QuickBooks holds other totals, another date or another number, the
+  job fails with `accounting.write_uncertain` instead of
+  `accounting.tax_mismatch`. The advice is now to stop and reconcile, never to
+  send it again. `candidate_provider_id` names the invoice and `message` says
+  what differs. A mismatch found before the write is still
+  `accounting.tax_mismatch`.
+- `POST /v1/sync-jobs/{id}/replay`: a second replay of the same job returns the
+  first replacement job, unless that one failed. Today two quick replays can run
+  two jobs; the record is written once either way. The answer also has a
+  `polling_url`.
+- `POST /v1/operations/execute`: the answer has `idempotent_replay`. When it is
+  true, the key already had a job, which may have finished or failed: read
+  `polling_url` for its state.
+- [Prepayments](accounting-operations.html) (QuickBooks and Xero): applying a
+  prepayment again under an application id that was already unapplied is refused
+  with `409 accounting.idempotency_conflict`. Today it answers `completed` and
+  applies nothing. Send a new application id.
+- [Accounting API](accounting-operations.html) (QuickBooks):
+  - Deleting an invoice you voided through this API is `409 accounting.unsupported_change`. Today it is
+    `accounting.invalid_input` or `accounting.revision_conflict`.
+  - A tax code match answers `429` or `503` when QuickBooks did not give the list
+    it needs. Today it can answer `none`, as if no such code existed.
+  - A prepayment you voided reads `voided` at once. Today it can read `active`
+    until QuickBooks sends its notification.
+  - A second invoice create under a used `erp_id` with other content says so in
+    the job's `message`.
+- [Activity log](accounting-erp-screens.html): a finished operation has
+  `document.provider_id`, and prepayment and credit application lines are worded
+  correctly.
 - [Telephony API](telephony.html#calls-records-and-times): call records that you
   can store and compare across PBXs.
   - **Changed meaning, PBXware:** `duration_seconds` will be talk time, as it is on

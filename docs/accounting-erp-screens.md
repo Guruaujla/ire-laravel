@@ -502,7 +502,7 @@ Each event, newest first:
 | `occurred_at` | ISO-8601 UTC. An operation's is when you sent it; see `operation.completed_at` for when it finished. |
 | `summary` | One customer-safe English sentence. It never contains provider text. Show it as is, or write your own from the fields below. |
 | `operation` | For `operation`: `name` (for example `accounting.invoice.update`), `job_id`, `outcome` and `completed_at`. |
-| `document` | `type`, `erp_id` (your id), `provider_id` and, for `document.changed`, the provider `status` (`open`, `partially_paid`, `paid`, `voided`, `deleted`). |
+| `document` | `type`, `erp_id` (your id), `provider_id` (for a finished `operation`, the `provider_id` of its result; for an apply or unapply that is not the id of the application on QuickBooks) and, for `document.changed`, the provider `status` (`open`, `partially_paid`, `paid`, `voided`, `deleted`). |
 | `connection` | For `connection.*`: `status`, `previous_status`, `reason`. |
 | `error` | For a failed operation: `code` (the same neutral code `status()` returns), a customer-safe `message`, and `reason` (for `accounting.operation_disabled` and `accounting.capability_unsupported`, the same reason the capabilities read gives; otherwise null). |
 

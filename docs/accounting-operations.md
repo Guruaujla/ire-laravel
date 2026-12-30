@@ -89,6 +89,9 @@ Every write is `POST /v1/accounting/operations`:
 The `202` returns `job_id` and `polling_url`. Persist both with the ERP
 document before anything else.
 
+Every date is `YYYY-MM-DD` and must be a day that exists. `2026-02-30` is
+refused with `400 request.validation_failed`, and nothing is written.
+
 ### Sync start date
 
 Each connection has a `sync_start_date` (`GET …/settings`), set to the day the

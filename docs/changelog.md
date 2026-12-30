@@ -1302,6 +1302,12 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Accounting API](accounting-operations.html) and
+  `POST /v1/operations/execute`: a date that does not exist, such as
+  `2026-13-40`, is refused with `400 request.validation_failed` and nothing is
+  written. Today it is accepted with `202`, and QuickBooks can create the
+  document under another date while the job reports a failure. Real dates are
+  not affected.
 - [Telephony API](telephony.html#reads) (PBXware): call records filtered by
   `direction` work when you also send `extension`. Today this filter always
   fails. Without `extension` the answer will be a clear

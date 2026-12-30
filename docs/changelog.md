@@ -1302,6 +1302,19 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Telephony API](telephony.html#calls-records-and-times): call records that you
+  can store and compare across PBXs.
+  - **Changed meaning, PBXware:** `duration_seconds` will be talk time, as it is on
+    FusionPBX. Today it includes ringing. The totals and averages of `stats`
+    follow. FusionPBX values do not change.
+  - **Changed ids, PBXware:** each record gets its own `id`. Today the records of
+    one call share one. The main record of a call keeps the id you have now.
+  - New `call_id`, the same on all records of a call (`null` on FusionPBX), and
+    `ring_seconds`, the time before the answer.
+  - PBXware: the `extension` filter also returns the calls that the extension
+    made with another caller ID. Today they are missing.
+- [Telephony API](telephony.html#pbx-differences) (PBXware): an IVR key that goes
+  to a queue reads `queue`. Today it reads `ring_group`.
 - [Accounting API](accounting-operations.html) and
   `POST /v1/operations/execute`: a date that does not exist, such as
   `2026-13-40`, is refused with `400 request.validation_failed` and nothing is

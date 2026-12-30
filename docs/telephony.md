@@ -274,7 +274,10 @@ Time windows are RFC 3339 with seconds and an offset
   `422 telephony.field_not_supported`). On PBXware send `direction` together
   with an `extension` number; without one it is refused with
   `422 telephony.validation_failed`.
-  See [Caller ID in call records](#caller-id-in-call-records).
+  On PBXware `extension` alone returns every call of that extension, also the
+  ones it made with another caller ID.
+  See [Calls, records and times](#calls-records-and-times) and
+  [Caller ID in call records](#caller-id-in-call-records).
 - `recordings` takes `start` and `end` (both or neither, at most 31 days);
   without them it reads the last 31 days.
 - `stats` needs `start` and `end`, at most 366 days apart.
@@ -291,6 +294,35 @@ Send `sip-credentials` the PBX tenant `id` and the extension `id`. On
 PBXware it takes ids only: an extension number or a PBX tenant code or name
 is not looked up (no matching id answers `404 telephony.not_found`),
 because an old PBXware id can equal another extension's number.
+
+### Calls, records and times
+
+The PBXware changes below, `call_id` and `ring_seconds` are not in production
+yet: see [Coming next](changelog.html#coming-next-not-in-production-yet).
+
+One call can have several records: one per leg or retry. `stats` counts records.
+
+| Field | FusionPBX | PBXware |
+|---|---|---|
+| `id` | The id of the record | The id of the record. The main record of a call has the call's id; its other records have a longer one |
+| `call_id` | Always `null`: the PBX does not link the records of a call | The id of the call, the same on all its records |
+| `duration_seconds` | Talk time | Talk time |
+| `ring_seconds` | Time before the answer | Time before the answer |
+| `billable_seconds` | The same as `duration_seconds` | The same as `duration_seconds` |
+
+- Store call records by `id`. Group them by `call_id` where it is not `null`.
+  `null` does not mean that the call has one record.
+- The main record is the one with the most talk time, then the longest one. If
+  the PBX adds a longer record of the same call later, that one becomes the main
+  record. So read a call again some minutes after it ended, and replace all
+  records of its `call_id`.
+- Talk time starts when something answers: a person, a menu or voicemail. It is
+  `0` when nothing answered; `ring_seconds` is then the whole length of the call.
+- `duration_seconds` and `ring_seconds` together are the time from `start_time`
+  to `end_time`.
+- `stats` adds up talk time too.
+- The `duration_seconds` of a recording is the length the PBX reports for the
+  recording. On PBXware it includes ringing, so it can be more than the talk time.
 
 ### Caller ID in call records
 
@@ -564,6 +596,9 @@ update, delete and a create of a number already taken each sent its event.
   `options` leave out a key the menu has now is refused before anything is
   stored: `422 telephony.field_not_supported` with `fields=options` and the
   missing keys in `keys`. Send every current key, or leave `options` out.
+- PBXware stores an IVR key to a queue and one to a ring group in the same way.
+  The API compares the number with the PBX tenant's queues, and answers `queue`
+  or `ring_group` (not in production yet: today both read `ring_group`).
 - PBXware extension passwords are 8 to 128 letters, digits and `% * ! _ -`,
   with at least one upper-case letter, one lower-case letter, one digit and
   one of `% * ! _ -`; e-mails use letters, digits and `. _ % + -`; voicemail

@@ -178,8 +178,9 @@ POST /v1/meetings/operations
   is refused up front with `422 meetings.capability_unsupported` (the problem
   names the `field`), and nothing is sent. `timezone` is accepted and
   reported in `fields_ignored`; an update with only `timezone` is refused.
-- Only an `active` meeting can be updated (`409 meetings.meeting_not_active`
-  otherwise), from the account that created it
+- Only an `active` meeting can be updated. One still being created answers
+  `409 meetings.meeting_not_started`: send the same request again in a few
+  seconds. Any other answers `409 meetings.meeting_not_active`. Update it from the account that created it
   (`409 meetings.account_changed`).
 - One write at a time per meeting. While an update is in flight, another
   update gets `409 meetings.update_in_progress`; retry once it finishes. The
@@ -217,8 +218,10 @@ POST /v1/meetings/operations
 }
 ```
 
-Only an `active` meeting can be ended (`409 meetings.meeting_not_active`
-otherwise, with `meeting_status`).
+Only an `active` meeting can be ended. One still being created answers
+`409 meetings.meeting_not_started`: send the same end again in a few seconds, or
+the meeting stays open. Any other answers `409 meetings.meeting_not_active`.
+Both carry `meeting_status`.
 
 Once the end finished, `end_result.link_restricted` says whether the provider
 locked the link. When it did not (Google Meet on an account that cannot
@@ -282,7 +285,9 @@ opaque id of your own, never a person's name or email address.
 ## List meetings
 
 `GET /v1/meetings/connections/{id}/meetings?tenant_id=…` returns the
-connection's meetings, newest first, as stored (no provider call):
+connection's meetings, newest first, as stored (no provider call). A disconnected
+connection still lists its meetings; an id that is not a meeting connection of
+the tenant answers `404 meetings.connection_not_found`.
 
 | Query | Meaning |
 |---|---|
@@ -548,7 +553,7 @@ After connecting:
 | 409 `meetings.update_in_progress` | Another update of this meeting is in flight; retry once it finishes |
 | 409 `meetings.update_superseded` | This update was never sent and another write took the meeting; send it again with a new key |
 | 409 `meetings.account_changed` | The tenant reconnected another account; reconnect the account that created the meeting to update, end or read it |
-| 409 `meetings.meeting_not_started` | The meeting's create is in flight; read again later |
+| 409 `meetings.meeting_not_started` | The meeting's create is in flight; send the same update or end again, or read again, in a few seconds |
 | 404 `meetings.operation_not_found` | No operation with this `job_id` for the tenant |
 | 429 `meetings.rate_limited` | Wait for `Retry-After`, then retry (with the same key for a write) |
 | 503 `meetings.state_unavailable` | Retry with the same key |

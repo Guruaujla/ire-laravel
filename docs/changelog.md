@@ -1422,6 +1422,27 @@ made; each reached production with the next release after it.
   - A prepayment that was partly refunded can be read. In the QuickBooks status
     read and [webhook](webhooks.html#quickbookstransactionstatus_changed) the
     refunded part is the new optional field `other_linked_minor`.
+- [Meetings API](meetings.html#errors): ending or updating a meeting that is
+  still being created answers `409 meetings.meeting_not_started`, and sending
+  the same request again works once the create is done. It was
+  `meeting_not_active`, which reads as "nothing to end". Listing the meetings of
+  an id that is not a meeting connection is `404
+  meetings.connection_not_found`, not an empty list.
+- [Email API](email.html#errors): a refused send says what was wrong when we can
+  tell (a recipient, the conversation, the size), and the new optional field
+  `error.provider_error_code` has the provider's own error word.
+- [Context API](context.html):
+  - While the accounting system does not answer, a lookup that has no index yet
+    says `provider_unavailable`. When the accounting system refuses the
+    connection, it says `reconnect_required`. Both said `index_not_ready`, with
+    no end. The capabilities read gives the same reasons.
+  - The `sequence` of a summary no longer goes down when the summary turns
+    `stale`.
+  - A PBX or carrier connection id is a `404`, not a `500`, also in the
+    capabilities and settings reads of the Accounting API.
+- [Calendar](calendar.html) and [Email](email.html#read-a-mailbox) reads: a time
+  filter with a date that does not exist (30 February) is refused with `400`.
+  It was read as a day in March.
 - [Accounting API](accounting-operations.html#updating-a-paid-invoice) (Xero): a
   due date or line description change now also works on an invoice whose payment,
   credit or refund was written through this API. It always ended

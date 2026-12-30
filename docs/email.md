@@ -933,14 +933,17 @@ Event::listen(function (ConnectionReconnectRequired $e) {
 Every code the Email API answers, as a request refusal (problem+json `code`)
 or as a finished send's `error.code`. The set is closed: a failure with no
 code of its own is `email.provider_error`, and the runtime's own reason is in
-`provider_detail` (diagnostic only; never switch on it). The SDKs'
+`provider_detail` (diagnostic only; never switch on it). On
+`email.provider_refused`, `error.message` says what was wrong when we can tell,
+and `error.provider_error_code` has the provider's own error word when it gave
+one (for example `invalidArgument`). The SDKs'
 `decision()` gives the same decision for each code.
 
 <!-- generated from src/email/errors.ts; do not edit by hand -->
 | Code | HTTP | Finished send | Sent? | SDK decision | Cause | What to do |
 |---|---|---|---|---|---|---|
 | `email.send_uncertain` | - | yes | maybe | `review_and_resubmit` | The provider's answer to the send was lost, so the message may or may not have gone out. The runtime never sends it again. | Check with the recipient or the person's Sent folder. To send it again, use a new external_ref and name this one in retry_of. |
-| `email.provider_refused` | - | yes | no | `review_and_resubmit` | The provider refused the message (for example an address it rejects, a message too large, or an unknown thread). provider_detail has the provider's reason. | Fix the message, then send it with a new external_ref and retry_of. |
+| `email.provider_refused` | - | yes | no | `review_and_resubmit` | The provider refused the message (for example an address it rejects, a message too large, or an unknown thread). message says which when the runtime can tell, and provider_error_code has the provider's own error word when it gave one. | Fix the message, then send it with a new external_ref and retry_of. |
 | `email.provider_limit` | - | yes | no | `review_and_resubmit` | The mailbox reached the provider's daily sending limit, or the app's provider project ran out of daily quota. Nothing was sent. When the provider said when sending is allowed again, the error message ends with "Retry after <time>." | Send again after the limit resets, with a new external_ref and retry_of. |
 | `email.provider_rate_limited` | - | yes | no | `review_and_resubmit` | The provider throttled the mailbox's sending rate, or the mailbox stayed over the runtime's per-mailbox pace for longer than the runtime keeps retrying (30 minutes). Nothing was sent. | Send again later with a new external_ref and retry_of; spread sends from one mailbox. |
 | `email.reconnect_required` | - | yes | no | `fix_setup` | The provider refused the connection's sign-in (it expired or was revoked). Nothing was sent. | Ask the person to reconnect their mailbox, then send with a new external_ref and retry_of. |

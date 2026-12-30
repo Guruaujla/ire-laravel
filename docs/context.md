@@ -87,7 +87,8 @@ Treat a `status` you do not know as `unavailable`.
 | `reason` | Meaning | What to do |
 | --- | --- | --- |
 | `index_not_ready` | The index is being built or brought up to date. | Look up again after `retry_after` seconds. |
-| `reconnect_required` | The accounting system no longer accepts the connection. | Ask the customer to [reconnect](webhooks.md#reconnect-a-customer). |
+| `provider_unavailable` | The index is not ready because the accounting system does not answer. | Show the caller without a match. Look up again after `retry_after` seconds (300). |
+| `reconnect_required` | The accounting system no longer accepts the connection, for example because the person who connected it lost access to the company. Waiting does not help. | Ask the customer to [reconnect](webhooks.md#reconnect-a-customer). |
 | `index_too_large` | The company has more customers than an index holds. | Show the caller without a match. |
 | `category_not_supported` | Lookup does not support this provider yet. | Show the caller without a match. |
 | `not_enabled` | Lookup is switched off. | Show the caller without a match. |
@@ -214,7 +215,8 @@ created. `observed_at` says when it was read there.
   [watches](#watches)).
 - **`sequence`** only grows for a connection. When two summaries arrive out of
   order, keep the one with the higher `sequence`; when they are equal, the one
-  with the later `observed_at`.
+  with the later `observed_at`, and when that is equal too, the later answer: the
+  same summary can come back with `stale` `true`.
 
 ## Watches
 
@@ -302,8 +304,10 @@ what you can use on a connection now. It makes no call to the accounting system.
 - **`lookup.by_phone`**, **`lookup.by_email`**, **`summary`** and
   **`change_events`** each have `available`, and a `reason` when it is `false`:
   `not_supported` (the provider cannot), `not_enabled` (switched off),
-  `not_connected`, `reconnect_required` or `index_too_large`. Treat a reason you
-  do not know as not available.
+  `not_connected`, `reconnect_required`, `index_too_large` or
+  `provider_unavailable` (the accounting system does not answer now; ask again in
+  a few minutes). While it does not answer, `lookup` stays available on an index
+  that is ready. Treat a reason you do not know as not available.
 - **`summary.fields`** names each field of the summary's `accounting` block, and
   `url`. `false` means the provider never fills it, so hide it.
 - **`change_events.usual_delay_seconds`** is how long an event usually takes

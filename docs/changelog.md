@@ -1346,9 +1346,13 @@ made; each reached production with the next release after it.
   - PBXware: the `extension` filter also returns the calls that the extension
     made with another caller ID. Today they are missing.
 - [Telephony API](telephony.md#pbx-differences) (PBXware): an IVR key that goes
-  to a queue reads `queue`. Today it reads `ring_group`. An IVR name with a
-  hyphen or other ASCII punctuation is refused before the
-  write, and `field_rules` names the rule. Today the PBX refuses it.
+  to a queue reads `queue`. Today it reads `ring_group`. An IVR name with an
+  accented letter, a hyphen or other punctuation is refused before the write, and
+  `field_rules` names the rule. Today the PBX refuses it.
+- [Telephony API](telephony.md) (PBXware): when the PBX refuses a new name or
+  number of an IVR, a DID or a ring group, the request ends at once with the PBX's
+  message. Today it can stay in `processing` for more than a minute and end as
+  `telephony.write_not_applied` without a reason.
 - [Accounting API](accounting-operations.md#accounting-operations-reference) and
   `POST /v1/operations/execute`: a date that does not exist, such as
   `2026-13-40`, is refused with `400 request.validation_failed` and nothing is

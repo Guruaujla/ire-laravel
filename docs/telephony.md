@@ -300,8 +300,9 @@ because an old PBXware id can equal another extension's number.
 The PBXware changes below, `call_id` and `ring_seconds` are not in production
 yet: see [Coming next](changelog.md#coming-next-not-in-production-yet).
 
-One call can have several records: one per leg or retry. On PBXware an inbound
-call can have one to the number rung and one to the phone.
+One call can have several records: one per leg or retry. On PBXware a call can
+have one to the number rung and one to the phone, or a second one with
+`to_number` `s`, an internal step of the PBX.
 
 | Field | FusionPBX | PBXware |
 |---|---|---|
@@ -313,8 +314,10 @@ call can have one to the number rung and one to the phone.
 
 - Store call records by `id`. Group them by `call_id` where it is not `null`.
   `null` does not mean that the call has one record.
-- PBXware does not link the two records of an inbound call. We group them by
-  matching caller, times and ids, so they may, rarely, keep two `call_id` values.
+- PBXware does not link those two records. We group them only when caller, times
+  and ids all match. When one differs, they keep two `call_id` values and `stats`
+  counts two calls. Records with `to_number` `s` can do this: their start or
+  length is not always that of the first record.
 - With paging, the records of one call can fall on two pages. Read all pages
   before you group.
 - On PBXware the `id` of a record can change when the PBX adds a longer record of
@@ -607,9 +610,9 @@ update, delete and a create of a number already taken each sent its event.
   `options` leave out a key the menu has now is refused before anything is
   stored: `422 telephony.field_not_supported` with `fields=options` and the
   missing keys in `keys`. Send every current key, or leave `options` out.
-- PBXware takes only letters, digits, spaces and `_` in an IVR name. A hyphen
-  or other ASCII punctuation is refused with `422 telephony.validation_failed`
-  before anything is sent.
+- PBXware takes only the letters A to Z, digits, spaces and `_` in an IVR name.
+  An accented letter, a hyphen or other punctuation is refused with
+  `422 telephony.validation_failed` before anything is sent.
 - PBXware stores an IVR key to a queue and one to a ring group in the same way.
   The API compares the number with the PBX tenant's queues, and answers `queue`
   or `ring_group` (not in production yet: today both read `ring_group`).

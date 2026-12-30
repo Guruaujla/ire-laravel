@@ -19,6 +19,7 @@ What UPS takes today:
 - Labels as PDF (`4x6`, `letter`) or ZPL (`4x6`).
 - To the United States, a `phone` on both addresses. Rates do not check this.
 - One reference of your own on a shipment (`max_references`).
+- At most 35 characters in a street line. Rates check this for `ship_to` only.
 - No return labels, no return address, and no `insurance` option: put a
   `declared_value` on each parcel instead.
 
@@ -57,6 +58,8 @@ now.
    ```
 
    Store the answer's `session_id` and send the customer to `authorize_url`.
+   Redirect the customer there from your own page. The link works once, for a
+   short time and in one browser only, so do not send it by email or chat.
 2. The customer first sees our page: they accept the UPS terms and type their UPS
    account number. UPS then asks them to sign in with the UPS login that owns
    that account.
@@ -103,7 +106,11 @@ POST /v1/shipping/rates
   prices you have, even when one carrier refused.
 - Weights, sizes and amounts are decimal text with their unit or currency. There
   is no default unit.
-- A shipment that leaves the country needs `customs`.
+- A shipment that leaves the country needs `customs`. Rates come back without it
+  too, but then `transit_days` and `estimated_delivery` are `null`; creating the
+  shipment is refused.
+- Send the full address of `ship_to`, as for the shipment. The carrier decides
+  from the street whether it is a home, and a home can cost more.
 - A rate is good for 30 minutes. Send its `rate_id` when you create the shipment.
 - `published_fallback: true` means the carrier gave its published price, not the
   account's own. Say so when you show it.
@@ -130,9 +137,15 @@ POST /v1/shipping/shipments
 - Give exactly one of `rate_id` and `service` (a code from
   `capabilities.services`). With a `rate_id`, send the same shipment as in
   the rate request: addresses, parcels, `ship_date`, `options`, `customs` and
-  `payer`. Anything else answers `409 shipping.rate_mismatch`.
+  `payer`. Another place, parcel, date, option, payer or customs value answers
+  `409 shipping.rate_mismatch`. Another name, street, phone or email in the same
+  postal code is not noticed, because we keep none of them with a rate; another
+  street can then make `charged` differ from `quoted`.
 - `external_ref` is your order's id. Several shipments may share it, and
   `GET /v1/shipping/shipments?external_ref=…` lists them.
+- `references` are printed on the label where the carrier does that. On a UPS
+  label, reference 1 is ours (we find a lost shipment by it) and yours is
+  reference 2.
 
 The answer is the shipment. The call waits up to 10 seconds for the carrier, so
 give your HTTP client a longer timeout (every SDK default is 15 seconds or more):
@@ -144,6 +157,14 @@ give your HTTP client a longer timeout (every SDK default is 15 seconds or more)
 | `failed` | Nothing was bought; `error` says why | Fix the cause and send it with a new `idempotency_key` |
 | `uncertain` | The carrier's answer was lost: a label may exist | See [A lost answer](#a-lost-answer) |
 | `voiding`, `voided`, `void_uncertain` | See [Void a shipment](#void-a-shipment) | |
+
+`label_status` says whether the files of a `created` shipment are ready:
+`stored` (download them), `pending` (wait a moment and read the shipment again)
+or `failed` (at least one was lost, see
+[Labels and other files](#labels-and-other-files)). The call waits for the files
+too, so it is normally `stored` at once. It is `null` while the
+shipment is `failed` or `uncertain`, and `tracking_status` is also `null` while it
+is `creating`: no label is known to exist.
 
 `quoted` is the price behind your `rate_id`, `charged` is what the carrier
 answered. The carrier decides: when `quote_expired` is true the two may differ.
@@ -184,6 +205,14 @@ let shipment = await shipping.createShipment(tenantId, "order-1042-label-1", {
 if (!Shipping.isSettled(shipment)) {
   shipment = await shipping.waitFor(tenantId, String(shipment.id));
 }
+const documents = shipment.documents as { id: string; status: string; format: string }[];
+for (const document of documents) {
+  if (document.status === "stored") {
+    const answer = await shipping.downloadDocument(tenantId, String(shipment.id), document.id);
+    const file = new Uint8Array(await answer.arrayBuffer());
+    // save file
+  }
+}
 ```
 
 Python:
@@ -203,7 +232,15 @@ shipment = shipping.create_shipment(
 )
 if not Shipping.is_settled(shipment):
     shipment = shipping.wait_for(tenant_id, shipment["id"])
+for document in shipment["documents"]:
+    if document["status"] == "stored":
+        answer = shipping.download_document(tenant_id, shipment["id"], document["id"])
+        file = answer.content  # save file
 ```
+
+`isSettled()` is true once the carrier has answered and the files are ready or
+lost. In PHP 1.22.0 it does not look at the files: when `waitFor()` returns with
+`label_status: pending`, read the shipment again a second later.
 
 ### A lost answer
 
@@ -268,7 +305,9 @@ newer.
 - `GET /v1/shipping/shipments/{shipment_id}/tracking`: every parcel of a
   shipment. They are followed as soon as the label is bought.
 - `POST /v1/shipping/trackers`: follow a parcel you did not create here, by its
-  tracking number. The first answer comes within about five minutes.
+  tracking number. The first answer comes within about five minutes. The number
+  is not checked: one the carrier does not know stays `unknown` and is dropped
+  after 30 days without news. There is no call to stop following a parcel.
 - `GET /v1/shipping/tracking?connection_id=…&tracking_number=…`: that parcel.
 
 `status` is `label_created`, `in_transit`, `out_for_delivery`, `delivered`,
@@ -298,12 +337,20 @@ Deliveries can arrive out of order: keep the tracking status with the newest
 `$shipmentId`, `$errorCode`) and `ShippingTrackingUpdated` (`$status`,
 `$shipmentId` or `$trackingNumber`).
 
+Shipments are not in the [activity log](accounting-erp-screens.md#7-integration-activity-log):
+it shows when a carrier account is connected or needs a new sign-in, and
+accounting operations.
+
 ## Errors
 
 A refused request is a problem+json with a `code`. A shipment that did not work
 carries the code in its `error`, and a connection that gave no rates has it in
 `errors[]`. The SDKs give the decision: `decision()` on the exception,
-`Shipping::decisionFor()` for a shipment.
+`Shipping::decisionFor()` for a shipment. The exception's message holds only the
+HTTP status and the code, so that no carrier text or address ends up in your logs
+by accident. The reason in words is the problem's `title`:
+`$e->problem['title']` in PHP, `error.problem?.title` in TypeScript and
+`error.problem["title"]` in Python.
 
 | Code | Decision | What to do |
 |---|---|---|
@@ -351,4 +398,5 @@ carries the code in its `error`, and a connection that gave no rates has it in
 ## SDK versions
 
 `Shipping` comes with 1.22.0 of the PHP SDK and the Laravel package, and with
-0.2.0 of the TypeScript and Python SDKs.
+0.2.0 of the TypeScript and Python SDKs. Those two are not published yet: until
+then, use PHP or call the API directly.

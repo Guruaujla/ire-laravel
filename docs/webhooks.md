@@ -805,6 +805,61 @@ connection you look customers up in (schema `ContextRecordCreatedWebhookPayload`
   disconnected or moved to another company is not sent (its delivery is
   skipped with `context_record_created_stale`).
 
+### `shipping.*`
+
+What became of a label, a void or a parcel of the [Shipping API](shipping.md#webhooks).
+**Not sent yet**: the Shipping API is not released.
+
+```json
+{
+  "schema_version": 1,
+  "delivery_id": "0190d3e1-7c10-7a00-9c40-2f3e4a5b6c80",
+  "event_id": "shp_example_1:shipping.shipment.created",
+  "event_type": "shipping.shipment.created",
+  "occurred_at": "2026-12-25T14:00:02.118Z",
+  "app_id": "app_example",
+  "tenant_id": "tnt_example_1",
+  "data": {
+    "shipment_id": "shp_example_1",
+    "connection_id": "conn_example_1",
+    "provider_key": "ups",
+    "error_code": null,
+    "retry_shipment_id": null
+  }
+}
+```
+
+The seven `shipping.shipment.*` events have this body
+(`ShippingShipmentWebhookPayload`):
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `shipment_id` | string | Read the shipment for its state now. |
+| `connection_id`, `provider_key` | string | The carrier account. |
+| `error_code` | string or null | Why, for `failed`, `uncertain`, `void_failed` and `void_uncertain`: a code of the [error table](shipping.md#errors). |
+| `retry_shipment_id` | string or null | For `duplicate_found`: the shipment you created in this one's place. |
+
+`shipping.tracking.updated` (`ShippingTrackingWebhookPayload`) has its own `data`:
+
+```json
+{
+  "connection_id": "conn_example_1",
+  "provider_key": "ups",
+  "shipment_id": "shp_example_1",
+  "tracking_number": null,
+  "status": "in_transit"
+}
+```
+
+For a parcel followed on its own, `shipment_id` is null and `tracking_number` is
+its number. `status` is one of the [tracking](shipping.md#tracking) statuses.
+
+- **Ids and codes only.** No address, name or price is sent.
+- **The label is normally ready** when `created` arrives. Check `label_status`
+  when you read the shipment.
+- **Deliveries can repeat and arrive out of order.** The `event_id` is the same
+  for a repeat. Keep the tracking status with the newest `occurred_at`.
+
 ### `email.*`
 
 What changes in the Inbox of a connected

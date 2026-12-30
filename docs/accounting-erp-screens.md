@@ -522,7 +522,8 @@ none, while `next_cursor` is set.
 What it covers and for how long:
 
 - Operations sent through `POST /v1/accounting/operations`. Native
-  `/v1/operations/execute` jobs and record matching are not included. A
+  `/v1/operations/execute` jobs, record matching and the other APIs (calendar,
+  meetings, email, PBX, shipping) are not included. A
   replay of a failed operation runs as a new job and does not change the
   original's event.
 - Document changes the provider reported for documents the runtime wrote on

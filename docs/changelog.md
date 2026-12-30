@@ -1497,6 +1497,11 @@ made; each reached production with the next release after it.
     says `provider_unavailable`. When the accounting system refuses the
     connection, it says `reconnect_required`. Both said `index_not_ready`, with
     no end. The capabilities read gives the same reasons.
+  - When the accounting system refuses the connection, reading a summary and
+    starting a watch say `409 context.reconnect_required` too. They said "try
+    again" (`503`) or "the index is not ready". The runtime also stops asking
+    that system every few minutes: it tries once an hour, and right after a
+    reconnect.
   - The `sequence` of a summary no longer goes down when the summary turns
     `stale`.
   - A PBX or carrier connection id is a `404`, not a `500`, also in the

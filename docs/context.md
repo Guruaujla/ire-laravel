@@ -334,7 +334,7 @@ what you can use on a connection now. It makes no call to the accounting system.
 | `409 context.index_not_ready` | A watch needs the connection's index. Look the customer up, wait for [`context.index.ready`](webhooks.md), then start the watch again. |
 | `409 context.index_too_large` | The connection has more than 100,000 customers, so none can be watched. |
 | `409 context.watch_limit_reached` | The connection has 25,000 watched customers. End watches you no longer need. |
-| `409 context.reconnect_required` | Ask the customer to [reconnect](webhooks.md#reconnect-a-customer). |
+| `409 context.reconnect_required` | The accounting system no longer accepts the connection. Waiting does not help: ask the customer to [reconnect](webhooks.md#reconnect-a-customer). |
 | `422 context.category_not_supported` | This provider has no summary, or no watches, yet. Show the match without them. |
 | `429 context.rate_limited` | Wait for `Retry-After`, then ask again. |
 | `503 context.provider_unavailable` | Ask once more. If it repeats, show the match without a summary. |

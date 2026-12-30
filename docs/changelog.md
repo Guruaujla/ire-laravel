@@ -1452,6 +1452,19 @@ made; each reached production with the next release after it.
   - A prepayment that was partly refunded can be read. In the QuickBooks status
     read and [webhook](webhooks.html#quickbookstransactionstatus_changed) the
     refunded part is the new optional field `other_linked_minor`.
+- Connecting an accounting provider: a customer who left one provider's sign-in
+  unfinished can start the other one at once. The unfinished one ends with the
+  new `reason` `session_replaced`. Before, `accounting.connection_exists`
+  blocked the other provider for 17 minutes.
+- Connecting any provider: a person who opens a sign-in link that no longer
+  works sees a short page that says what to do, not JSON. The status is still
+  `410`, and a caller that does not accept HTML still gets the problem.
+- SDKs: `registerOrResolveTenant()` returns the same tenant after a customer is
+  renamed, with the stored name and `metadata_matches` false. PHP up to 1.22.0
+  throws `sdk.tenant_metadata_conflict`, so a renamed customer cannot connect
+  if you call it on every connect; use your stored `tenant_id` instead. The
+  name check was never a security boundary: only the external id decides which
+  customer it is. The old refusal stays available as an option.
 - [Meetings API](meetings.html#errors): ending or updating a meeting that is
   still being created answers `409 meetings.meeting_not_started`, and sending
   the same request again works once the create is done. It was

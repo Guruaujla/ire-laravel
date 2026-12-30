@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Example;
 
+use App\Http\Controllers\AccountingController;
 use App\Listeners\RecordAccountingResult;
 use App\Listeners\RecordProviderChange;
 use App\Models\AccountingDocument;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Schema;
 
 // Runs from sdks/laravel (SDK Laravel CI): the package's testbench app hosts these files.
 const EX = __DIR__ . '/..';
-foreach (['app/Models/AccountingLink.php', 'app/Models/AccountingSync.php', 'app/Models/AccountingDocument.php', 'app/Listeners/RecordProviderChange.php', 'app/Listeners/RecordAccountingResult.php', 'app/Services/AccountingSyncService.php'] as $f) {
+foreach (['app/Models/AccountingLink.php', 'app/Models/AccountingSync.php', 'app/Models/AccountingDocument.php', 'app/Listeners/RecordProviderChange.php', 'app/Listeners/RecordAccountingResult.php', 'app/Services/AccountingSyncService.php', 'app/Http/Controllers/AccountingController.php'] as $f) {
     require_once EX . '/' . $f;
 }
 
@@ -198,6 +199,45 @@ final class ExampleAppTest extends TestCase
         $this->fakeRuntime(self::runtimeJson(202, ['job_id' => 'j9', 'polling_url' => '/v1/accounting/operations/j9?tenant_id=t1', 'status' => 'queued', 'operation' => 'accounting.invoice.create', 'idempotent_replay' => false]));
         \Illuminate\Support\Facades\Queue::fake();
         self::assertSame('j9', (new AccountingSyncService())->push('w1', 'accounting.invoice.create', 'INV-2', 'retry-2', ['invoice' => []])->job_id);
+    }
+
+    private function connect(string $workspace, string $name): \Illuminate\Http\RedirectResponse
+    {
+        \Illuminate\Support\Facades\Route::get('/accounting/return', static fn() => '')->name('accounting.return');
+        $request = \Illuminate\Http\Request::create('/accounting/connect');
+        $request->setUserResolver(static fn() => (object) ['id' => 1, 'current_team_id' => $workspace, 'currentTeam' => (object) ['name' => $name]]);
+
+        return (new AccountingController())->connect($request);
+    }
+
+    public function test_a_renamed_workspace_connects_as_the_same_customer(): void
+    {
+        $this->migrate();
+        $session = ['session_id' => 's1', 'authorize_url' => 'https://provider.example.invalid/a', 'expires_at' => 1, 'connection_id' => null];
+        // Registered before: the stored tenant is used, no registration call.
+        $t = $this->fakeRuntime(
+            self::runtimeJson(201, $session),
+            self::runtimeJson(200, ['tenant_id' => 't2', 'external_tenant_id' => 'w2', 'name' => 'Old name', 'status' => 'active']),
+            self::runtimeJson(201, $session),
+        );
+        self::assertSame('https://provider.example.invalid/a', $this->connect('w1', 'New name')->getTargetUrl());
+        self::assertCount(1, $t->requests);
+        self::assertSame('t1', json_decode((string) $t->requests[0]->getBody(), true)['tenant_id']);
+
+        // First connect of another workspace registers under its own id.
+        $this->connect('w2', 'New name');
+        self::assertSame('t2', AccountingLink::where('workspace_id', 'w2')->value('tenant_id'));
+        self::assertSame('t2', json_decode((string) $t->requests[2]->getBody(), true)['tenant_id']);
+        self::assertSame('t1', AccountingLink::where('workspace_id', 'w1')->value('tenant_id'));
+    }
+
+    public function test_a_refused_second_provider_says_what_to_do(): void
+    {
+        $this->migrate();
+        $problem = ['code' => 'accounting.connection_exists', 'title' => 'x', 'status' => 409, 'provider_key' => 'xero'];
+        $this->fakeRuntime(self::runtimeJson(409, $problem + ['connection_id' => 'c9']), self::runtimeJson(409, $problem));
+        self::assertStringContainsString('Disconnect xero', $this->connect('w1', 'A')->getSession()->get('status'));
+        self::assertStringContainsString('Try again in a minute', $this->connect('w1', 'A')->getSession()->get('status'));
     }
 
     public function test_upgrade_copies_links_and_refuses_recreating_a_legacy_invoice(): void

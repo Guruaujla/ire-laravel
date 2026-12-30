@@ -21,8 +21,12 @@ any calendar provider that is enabled for it; nothing is tied to one product.
    `provider_key` `google-calendar` and `principal_ref`, your own id for that
    person (for example your user id), and optionally `principal_label`, the
    name your users know them by. Send the person to `authorize_url`.
-   Store the returned `connection_id` against the person; it works once they
-   finish consent.
+   Store the returned `session_id` against the person. When they come back,
+   read `GET /v1/connections/connect-session/{session_id}` from your server;
+   when it says `completed`, store its `connection_id` for them. The
+   `connection_id` in the first answer is only reserved for that attempt: if
+   the person starts twice, each attempt has its own id, and the one they
+   finish first is the connection.
 4. `GET /v1/calendar/providers?tenant_id=…` lists each calendar provider's
    capabilities and the tenant's calendar connections (with `status`), with their
    `principal_ref`, `principal_label` and what the person allowed
@@ -457,7 +461,12 @@ use Ezee\IntegrationRuntime\Calendar;
 
 $calendar = new Calendar($client);
 $session = $calendar->connect($tenantId, (string) $userId, $returnUrl, $state);
-// Redirect to $session['authorize_url']; store $session['connection_id'].
+// Store $session['session_id'] and redirect to $session['authorize_url'].
+// On return (after checking $state):
+$result = $calendar->connectResult($tenantId, $storedSessionId);
+if ($result['status'] === 'completed') {
+    // store $result['connection_id'] for this user
+}
 $providers = $calendar->providers($tenantId);
 $calendars = $calendar->calendars($tenantId, $connectionId);
 $page = $calendar->events($tenantId, $connectionId, [

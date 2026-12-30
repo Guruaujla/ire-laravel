@@ -80,7 +80,8 @@ or personal Gmail).
 
    `principal_ref` is your own id for the person. Connecting the same
    `principal_ref` again reconnects their mailbox instead of adding one. The
-   answer's `connection_id` is reserved for this person right away. Store the
+   answer's `connection_id` is only reserved for this attempt: a second start
+   before the first is finished has another id. Store the
    answer's `session_id` against the person who started it.
 2. Send the person to `authorize_url`. Google asks them to allow "Send email on
    your behalf". They must leave that box ticked.

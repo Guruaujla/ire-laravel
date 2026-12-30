@@ -96,6 +96,15 @@ needs a reconnect), `start` throws `accounting.connection_exists`. The
 problem's `connection_id` and `provider_key` name that connection. Show
 "Disconnect {provider} first". Its documents stay in the old provider.
 
+A customer who left one provider's sign-in unfinished can connect the other one
+at once: the newest choice wins. (Not in production yet, where the unfinished
+sign-in blocks the other provider for 17 minutes.) If they still finish the
+older sign-in, they come back with `status=failed` and
+`reason=session_replaced`: show "You started connecting {the other provider}
+after this. Finish that one, or start again." Only while a sign-in is being
+completed does `start` throw `accounting.connection_exists` without a
+`connection_id`: show "Try again in a minute".
+
 **Disconnect** is `connections()->disconnect()` (SDK 1.7.0 or later). It
 reads the connection's `provider_key` for you. Make a new key for each
 disconnect the admin confirms, and store it. Reuse that key only to retry the

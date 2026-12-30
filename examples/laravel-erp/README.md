@@ -51,8 +51,9 @@ php artisan integration-runtime:check --tenant=<tenant_id>
 
 ## Flow
 
-1. An admin opens `/accounting/connect`. The app registers or resolves the
-   runtime tenant, stores a one-time `state`, and redirects to the provider.
+1. An admin opens `/accounting/connect`. The app registers the
+   runtime tenant the first time (later it uses the stored `tenant_id`, so a
+   renamed workspace still connects), stores a one-time `state`, and redirects to the provider.
 2. `/accounting/return` checks `state`. It then reads the connection, stores
    `connection_id` only when the status is `connected`.
 3. Onboarding: `POST /accounting/records/customer/match` with

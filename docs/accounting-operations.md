@@ -1145,6 +1145,11 @@ included).
   is already connected through this integration. If it should be free,
   disconnect it from the other system first. Do not remove the app in Xero
   unless you know no other system uses it."
+- When the customer starts connecting one accounting provider and then starts
+  another, the newest choice wins: the older sign-in, if they never came back
+  from it, ends with `reason=session_replaced`. If they finish the older one
+  anyway, tell the customer: "You started connecting {the other provider} after
+  this. Finish that one, or start again."
 
 ### Disconnect
 
@@ -1347,7 +1352,7 @@ same list per customer under **Stuck writes**.
 | `accounting.document_unlinked` (409) | The referenced invoice (or the payment a refund returns) has no verified provider document on this connection. | Create it through the runtime, or link one created through `quickbooks()`, then resend. | `fix_setup` |
 | `accounting.document_deleted` (410) | The provider no longer has the document this connection wrote (it was deleted there). Returned by the online-link and PDF reads, and for QuickBooks by the document read. | Treat the document as gone in the provider; do not retry. | `do_not_sync` |
 | `accounting.no_accounting_connection`, `accounting.multiple_accounting_connections` (409) | The tenant has no, or several, accounting connections. | Connect one, or disconnect the extra one (`connections()->disconnect()` in the PHP SDK 1.7.0+, with its stored `provider_account_id`); passing `connection_id` does not resolve several. | `fix_setup` |
-| `accounting.connection_exists` (409, from `POST /v1/connections/connect-session`) | The customer already has an active connection to a different accounting provider; `connection_id` and `provider_key` name it. | Disconnect it first (`POST /v1/connections/{id}/disconnect`; `connections()->disconnect()` in the PHP SDK 1.7.0+), then connect the new provider. Its documents stay in the old provider. | `fix_setup` |
+| `accounting.connection_exists` (409, from `POST /v1/connections/connect-session`) | The customer already has an active connection to a different accounting provider; `connection_id` and `provider_key` name it. Without a `connection_id`, a sign-in at that provider is being completed at this moment. | Disconnect it first (`POST /v1/connections/{id}/disconnect`; `connections()->disconnect()` in the PHP SDK 1.7.0+), then connect the new provider. Its documents stay in the old provider. Without a `connection_id`, try again in a minute. | `fix_setup` |
 | `accounting.revision_conflict` (409) | The document changed since your revision or before-state. As a job error with `provider_detail` `quickbooks.operator_confirmed_provider_changed`: a write had no confirmed result and support ended it, because the QuickBooks record has changed and does not hold the write as sent; part of it may be there. | Refresh, reconcile with a person, send as a new business event with a new key (and a new id when support ended the write). Never retry it blindly. | `review_and_resubmit` |
 | `accounting.invoice_has_payment` (409) | A Xero void of an invoice that has a payment or credit applied. Xero voids only invoices with nothing applied; nothing was sent. QuickBooks voids and deletes such an invoice and leaves the payment unapplied. | Remove the payment in Xero, then resend the void with a new key; or credit the invoice instead. | `review_and_resubmit` |
 | `accounting.amount_exceeded` (409) | A refund over what was paid, a returned or credited line over what remains, or a prepayment `apply` over the invoice's open balance or the prepayment's remaining credit (QuickBooks: refused before anything is sent). | Refresh the invoice (or the prepayment) and reduce the amount; new key (for `apply`, a new application id). | `review_and_resubmit` |

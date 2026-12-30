@@ -17,20 +17,28 @@ class AccountingController
     public function connect(Request $request)
     {
         $workspaceId = $this->workspaceId($request);
-        $tenant = IntegrationRuntime::tenants()->registerOrResolveTenant($workspaceId, $request->user()->currentTeam->name ?? $workspaceId);
+        // Register the workspace once; after that its stored tenant_id is the
+        // customer, whatever the workspace is called now. In another environment
+        // (Sandbox to Production) clear tenant_id so it registers there.
+        $tenantId = AccountingLink::where('workspace_id', $workspaceId)->value('tenant_id')
+            ?: IntegrationRuntime::tenants()->registerOrResolveTenant($workspaceId, $request->user()->currentTeam->name ?? $workspaceId)['tenant_id'];
         $state = Str::random(40);
-        AccountingLink::updateOrCreate(['workspace_id' => $workspaceId], ['tenant_id' => $tenant['tenant_id'], 'connect_state' => $state]);
+        AccountingLink::updateOrCreate(['workspace_id' => $workspaceId], ['tenant_id' => $tenantId, 'connect_state' => $state]);
 
         try {
-            $session = IntegrationRuntime::connections()->start($tenant['tenant_id'], route('accounting.return'), $state);
+            $session = IntegrationRuntime::connections()->start($tenantId, route('accounting.return'), $state);
         } catch (RuntimeProblemException $e) {
             if ($e->problemCode !== 'accounting.connection_exists') {
                 throw $e;
             }
             // One accounting provider per customer: the admin disconnects the current one first.
             $current = $e->problem['provider_key'] ?? 'another provider';
+            // No connection_id: a sign-in at that provider is finishing at this moment.
+            $status = isset($e->problem['connection_id'])
+                ? "Disconnect {$current} before connecting a different accounting provider."
+                : "Your {$current} sign-in is finishing. Try again in a minute.";
 
-            return redirect('/')->with('status', "Disconnect {$current} before connecting a different accounting provider.");
+            return redirect('/')->with('status', $status);
         }
 
         return redirect()->away($session['authorize_url']);

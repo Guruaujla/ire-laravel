@@ -1418,3 +1418,15 @@ made; each reached production with the next release after it.
   - A prepayment that was partly refunded can be read. In the QuickBooks status
     read and [webhook](webhooks.html#quickbookstransactionstatus_changed) the
     refunded part is the new optional field `other_linked_minor`.
+- [Accounting API](accounting-operations.html#updating-a-paid-invoice) (Xero): a
+  due date or line description change now also works on an invoice whose payment,
+  credit or refund was written through this API. It always ended
+  `accounting.revision_conflict` before.
+- [Accounting API](accounting-operations.html#errors) (Xero), clearer refusals:
+  - An `accounting.invoice.create` with other content under an `erp_id` that is
+    already written ends `accounting.document_exists` and names the invoice in
+    `candidate_provider_id`.
+  - A customer or item upsert refused with `accounting.mapping_conflict` says
+    which record holds it (`reason`, `bound_erp_id`).
+  - `tax_rounding` `per_rate` and `remainder` are refused with `reason`
+    `provider_unsupported`, as the capabilities say.

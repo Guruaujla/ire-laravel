@@ -138,6 +138,9 @@ with `erp_created_at` added under the same idempotency key (or a new one).
 
 Rules that apply to all of them:
 
+- Document numbers (`invoice.number`, `credit_memo.number`, `refund.number`)
+  and the `reference` of a payment, prepayment or prepayment refund are at most
+  21 characters.
 - Money is a decimal string with at most two decimals (`"113.00"`). Lines are
   tax-exclusive; `expected_totals` is what the ERP computed and must match the
   provider's verified totals.
@@ -247,7 +250,7 @@ Rules that apply to all of them:
 and the SDKs. `prepayment.create`, `prepayment.apply`, `prepayment.unapply`
 and `prepayment.refund` are built for QuickBooks and Xero, and
 `prepayment.void` for QuickBooks; each stays disabled until it is qualified
-and enabled for your app (`422 accounting.operation_disabled` until then).
+and enabled for your app (`403 accounting.operation_disabled` until then).
 Xero `prepayment.void` answers `422 accounting.capability_unsupported` with
 `reason` `provider_unsupported` and `alternative` `accounting.prepayment.refund`.
 `GET .../capabilities` shows what is available. Until
@@ -944,9 +947,15 @@ ERP's invoice title, at most 255 characters.
   send the same lines, quantities, prices, tax codes and `expected_totals` as
   the invoice already has. The runtime sends every line back with the values
   Xero holds (and its tracking) and only the new descriptions, then checks
-  that Xero kept the descriptions and due date. Any change to a quantity, unit
-  price, amount, tax code or total is `409 accounting.unsupported_change`;
-  remove the payment in Xero first to change them.
+  that Xero kept the descriptions and due date. This works whether the payment
+  or credit was written through this API or entered in Xero. While one written
+  through this API is not finished or not confirmed (or a delete of such a
+  payment), the change ends `accounting.revision_conflict` and nothing is
+  sent: wait for that job, then send the change under a new `change_id`. In
+  the other direction, a delete of such a payment waits while the change is in
+  progress (`accounting.operation_in_progress`). Any
+  change to a quantity, unit price, amount, tax code or total is
+  `409 accounting.unsupported_change`; remove the payment first to change them.
 - **QuickBooks** voids an invoice with a payment applied: the payment stays,
   unapplied, as customer credit, its new state is sent as an
   `accounting.document.status_changed` event, and it can still be voided or
@@ -1068,10 +1077,10 @@ are `accounting.document_unlinked`. See
 ## Xero
 
 Xero is the second provider behind this API. The ERP sends the same requests
-and reads the same results; only the limits below differ. **Every Xero write
-ships disabled**: until an operator enables an operation, it is refused with
-`403 accounting.operation_disabled`. A Xero refund cannot be enabled until a
-two-step qualification probe exists. `GET /v1/accounting/providers` lists
+and reads the same results; only the limits below differ. Each Xero write is
+switched on separately; one that is off is refused with
+`403 accounting.operation_disabled`. [Capabilities](#capabilities) shows which
+are on for a connection. `GET /v1/accounting/providers` lists
 Xero (with `enabled: false` until the app has a Xero provider configuration),
 its capabilities, mapping kinds and per-operation limits (call costs
 included).
@@ -1166,8 +1175,7 @@ across organisations). It removes only this organisation's Xero connection.
 
 ### Operations
 
-The operations below translate to a native Xero write, and every one is
-seeded disabled. `accounting.payment.update` is not supported (Xero has no
+The operations below translate to a native Xero write. `accounting.payment.update` is not supported (Xero has no
 payment update) and answers `422 accounting.capability_unsupported`.
 `accounting.invoice.delete` is not supported either (Xero deletes only draft
 invoices; void the invoice instead) and answers the same.
@@ -1220,8 +1228,8 @@ refuses them.
   the runtime's tier; the runtime counts them per organisation over a rolling
   25 UTC hours, so connections to the same organisation share them. Reads stop
   at 80% of the day, keeping the last 20% for writes. 25% of the day (250
-  calls) is held for background status reads (webhook re-reads and the hourly
-  reconcile), so interactive reads can stop at 55% when the background share
+  calls) is held for background status reads (webhook re-reads and the
+  3-hourly reconcile), so interactive reads can stop at 55% when the background share
   is unused; reaching the background share only delays status events. A read
   refused by the budget answers `accounting.rate_limited`. Each connection's
   calls are paced under Xero's 60 a minute; that pacing is per connection, not
@@ -1236,6 +1244,13 @@ refuses them.
 - **No payment method.** Xero has no payment method mapping kind;
   `payment_method` is accepted and ignored. A payment must name its
   `deposit_account`: without one it is `400 accounting.invalid_input`.
+- **A prepayment needs a bank account.** Xero takes payments into other
+  accounts too, so `deposit_account` options list them as `usable`, but it
+  refuses a prepayment into one (`accounting.provider_refused`, nothing
+  written). Map the prepayment's `deposit_account` to an option with
+  `recommended: true`: those are the bank accounts.
+- **Tax codes are the ones Xero allows on sales.** Xero can allow a rate with
+  "purchases" in its name on sales; it is listed too. Pick by name and rate.
 - **Refunds are two writes.** A refund is a credit note for the refunded lines,
   then a cash refund of that credit note's whole total from the mapped
   `refund_account`. The credit note is never allocated to the invoice. When the
@@ -1256,8 +1271,7 @@ or credit application is `deleted` when Xero reads it as deleted, or when it is
 missing from two reads at least 5 minutes apart (a payment also only once its
 invoice's own read no longer lists it).
 
-The runtime learns of changes two ways, both read-only and both disabled for
-now:
+The runtime learns of changes two ways, both read-only:
 
 - Xero webhooks for invoices and credit notes. The runtime re-reads each
   document by id before it sends an event.
@@ -1333,7 +1347,7 @@ same list per customer under **Stuck writes**.
 | `accounting.invoice_has_payment` (409) | A Xero void of an invoice that has a payment or credit applied. Xero voids only invoices with nothing applied; nothing was sent. QuickBooks voids and deletes such an invoice and leaves the payment unapplied. | Remove the payment in Xero, then resend the void with a new key; or credit the invoice instead. | `review_and_resubmit` |
 | `accounting.amount_exceeded` (409) | A refund over what was paid, a returned or credited line over what remains, or a prepayment `apply` over the invoice's open balance or the prepayment's remaining credit (QuickBooks: refused before anything is sent). | Refresh the invoice (or the prepayment) and reduce the amount; new key (for `apply`, a new application id). | `review_and_resubmit` |
 | `accounting.tax_mismatch` (409) | The ERP's tax does not match the mapped tax codes or the provider's verification. With `provider_detail` `quickbooks.invoice_tax_override_rate_changed`, a `per_rate` invoice's tax differs from the company's live QuickBooks rates; nothing was sent. On QuickBooks, a document dated before a mapped tax rate's current rate started (a rate with a history, such as Saskatchewan PST) is also refused this way (`provider_detail` `quickbooks.invoice_update_tax_rate_date` on an invoice lines change). | Recompute tax from the mapped codes (or send `tax_rounding` that matches how you rounded); new key. For `quickbooks.invoice_tax_override_rate_changed` and `quickbooks.invoice_update_tax_rate_unusable`, refresh the tax code mapping first (`fix_setup`). For a document dated before the current rate (`quickbooks.invoice_update_tax_rate_date`, or the same refusal at submit), change the date or use a tax code for the earlier rate. | `review_and_resubmit` |
-| `accounting.document_exists` (409) | The invoice number already exists in the provider (voided ones count), or a customer name or item code does (archived ones count), or a create names the `erp_id` of an invoice or payment that was deleted (an `erp_id` is never reused). On QuickBooks a customer's name must also be unused by any vendor or employee (letter case ignored); the title names the record type and id. A Xero refund the operator closed (left as customer credit, or reconciled by linking a cash refund made by hand) also returns this code. Returned by the submit itself or as the job's error; `candidate_provider_id` names it when known (for a name, only a customer or item you could bind). | For a closed Xero refund, record the final disposition against the original `erp_id` and stop retrying: `candidate_provider_id` names the credit note left as customer credit, or the linked cash refund. Otherwise renumber in the ERP and send with a new key; for a name, rename the record in the ERP, or bind the existing customer or item instead of creating. A Xero credit memo whose number Xero itself refused after the send keeps that answer for its `erp_id`: resend it renumbered under a new `erp_id`. `link` can adopt it only if the runtime created it through `quickbooks()` on this connection; an invoice entered in the provider cannot be linked. | `review_and_resubmit` |
+| `accounting.document_exists` (409) | The invoice number already exists in the provider (voided ones count), or a customer name or item code does (archived ones count), or a create names the `erp_id` of an invoice or payment that was deleted (an `erp_id` is never reused), or (Xero, as the job's error) a create with other content names the `erp_id` of an invoice already written; `candidate_provider_id` is that invoice, and to change it send `accounting.invoice.update`. On QuickBooks a customer's name must also be unused by any vendor or employee (letter case ignored); the title names the record type and id. A Xero refund the operator closed (left as customer credit, or reconciled by linking a cash refund made by hand) also returns this code. Returned by the submit itself or as the job's error; `candidate_provider_id` names it when known (for a name, only a customer or item you could bind). | For a closed Xero refund, record the final disposition against the original `erp_id` and stop retrying: `candidate_provider_id` names the credit note left as customer credit, or the linked cash refund. Otherwise renumber in the ERP and send with a new key; for a name, rename the record in the ERP, or bind the existing customer or item instead of creating. A Xero credit memo whose number Xero itself refused after the send keeps that answer for its `erp_id`: resend it renumbered under a new `erp_id`. `link` can adopt it only if the runtime created it through `quickbooks()` on this connection; an invoice entered in the provider cannot be linked. | `review_and_resubmit` |
 | `accounting.period_closed` (409) | Dated on or before the provider's closing date. A payment reversal checks the payment's own date, an invoice delete the invoice's date, and a payment update that changes `date` both dates; the provider's own closed-period refusal (QuickBooks fault 6200, the Xero lock date) answers this too. | Re-date it, or reopen the period in the provider, then send with a new key (a reversal cannot be re-dated: reopen the period, then send a new reversal id). A Xero refund whose credit note is already written ends `accounting.refund_incomplete` instead: reopen the period, then resume it with its frozen date. | `review_and_resubmit` |
 | `accounting.before_sync_start` (409) | A new document created before the connection's `sync_start_date`: judged by `erp_created_at` when sent, else by the document date. `compared` says which (`erp_created_at` or `document_date`). | If it was created on or after that day but dated earlier, resend it with `erp_created_at` (same key is fine). Otherwise keep it in the ERP only, or move `sync_start_date` earlier (settings PUT) after matching the period's existing provider records. | `do_not_sync` |
 | `accounting.capability_unsupported` (422) | The provider does not support this operation or currency (QuickBooks: CAD only), or the request needs a QuickBooks expanded case (such as a payment across several invoices, a refund with mixed funding, or an expanded invoice update) that is not qualified for the app. Xero answers it for `accounting.payment.update` (delete the payment, then create a new one under a new `erp_id`) and `accounting.invoice.delete` (void instead). No write was sent. | Read `GET …/capabilities` before offering the action; the refusal's `reason` and `alternative` say why and what to use instead. Do not retry; the request succeeds only after the case is qualified for the app. | `do_not_sync` |

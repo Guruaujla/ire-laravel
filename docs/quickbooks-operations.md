@@ -27,7 +27,7 @@ operation_not_enabled` or `tenant_operation_not_enabled`; do not loop on it.
 
 ## Before any write
 
-1. Sign every `/v1` request (see [Authentication](index.md#authentication-hmac-signed-requests)).
+1. Sign every `/v1` request (see [Authentication](https://api.integrationengine.ca/console/developer-docs/index.html#authentication-hmac-signed-requests)).
    Use the PHP SDK or the Laravel package, or your own signer built to that contract.
 2. Register or resolve the runtime `tenant_id` for your workspace
    (`POST /v1/tenants`, `GET /v1/tenants/by-external-id/{external_tenant_id}`).
@@ -254,4 +254,4 @@ the source of truth.
 5. `dead_lettered` or unknown outcome on a financial write: reconcile with the
    operator before any new submission.
 
-Full error table: [Errors and retry decisions](index.md#errors-and-retry-decisions).
+Full error table: [Errors and retry decisions](https://api.integrationengine.ca/console/developer-docs/index.html#errors-and-retry-decisions).

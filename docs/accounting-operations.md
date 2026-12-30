@@ -1113,7 +1113,7 @@ included).
   (recommended), or exactly that set; any other set is refused `400
   connect.scopes_not_permitted` and no session is created.
 - A read-only connect (`access: "read"`, see
-  [Read-only connections](index.html#read-only-connections)) asks Xero for the
+  [Read-only connections](https://api.integrationengine.ca/console/developer-docs/index.html#read-only-connections)) asks Xero for the
   read set instead: `openid profile email offline_access
   accounting.contacts.read accounting.invoices.read accounting.payments.read
   accounting.settings.read`. Send no `scopes`, or exactly that set. A

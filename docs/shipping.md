@@ -5,7 +5,8 @@ prices, buys labels, voids them and follows parcels on your customer's own
 carrier account. Your code is the same for every carrier. UPS is the first one,
 and it is not open to every app: ask support before you build on it.
 
-`GET /v1/shipping/providers` says what is switched on. Offer a carrier only when
+`GET /v1/shipping/providers` says what is switched on. `GET /v1/providers` lists
+UPS only for an app that is set up for it. Offer a carrier only when
 its `enabled` is true, and an action only when `operations_enabled` lists it:
 `rates`, `tracking`, `shipments`, `voids` or `recovery`. Until then
 creating, voiding and following a parcel answer
@@ -30,7 +31,8 @@ shortened.
 ## Steps
 
 1. Sign every `/v1` request. Use an SDK: PHP (`Shipping`), the Laravel package
-   (`IntegrationRuntime::shipping()`), TypeScript or Python (`Shipping`). See
+   (`IntegrationRuntime::shipping()`). The TypeScript and Python SDKs are not published
+   to npm or PyPI yet; from those languages, sign the requests yourself. See
    [SDK versions](#sdk-versions).
 2. Register or resolve the runtime `tenant_id` (`POST /v1/tenants`).
 3. Your customer [connects their carrier account](#connect-a-ups-account).

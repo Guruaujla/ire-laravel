@@ -2,7 +2,7 @@
 
 Changes to the public `/v1` API, its webhooks and the PHP SDK and Laravel
 package, newest first. The API is pre-release (`1.0.0-emitted`): treat `/v1` as
-subject to change until the [stability policy](stability.html) is published.
+subject to change until the [stability policy](https://api.integrationengine.ca/console/developer-docs/stability.html) is published.
 Additions never need action from you: new fields, error codes and enum values
 can appear at any time, so tolerate values you do not recognise.
 
@@ -32,7 +32,7 @@ made; each reached production with the next release after it.
 
 ## 2026-12-29: second production release
 
-- [Accounting API](accounting-operations.html) (Xero): a new invoice is accepted
+- [Accounting API](accounting-operations.md#accounting-operations-reference) (Xero): a new invoice is accepted
   sooner, above all when several are sent at once. The tax rates it is checked
   against may be up to 5 minutes old, so two answers changed:
   - When a rate was changed, switched off or removed in Xero in those minutes
@@ -44,7 +44,7 @@ made; each reached production with the next release after it.
     its job waits for them. Before, it was refused with a `503` or `429`.
 
   Nothing is written to Xero on a wrong rate, as before.
-- [Accounting API](accounting-operations.html) (Xero): when the calls we may make
+- [Accounting API](accounting-operations.md#accounting-operations-reference) (Xero): when the calls we may make
   to a connection's Xero run out for a moment, a write that must check something
   in Xero first waits up to 15 seconds in all for its turn, then answers `429`.
   Before, a payment got that `429` within a few seconds, while a new or changed
@@ -54,7 +54,7 @@ made; each reached production with the next release after it.
   version. After a client timeout, send the same request again with the same
   `idempotency_key`: it returns the same job and never writes twice.
 - A refused replay (`409` on `POST /v1/sync-jobs/{id}/replay`) carries
-  `recovery`: [what to do about the job](webhooks.html#what-to-do-about-a-failed-job)
+  `recovery`: [what to do about the job](webhooks.md#what-to-do-about-a-failed-job)
   instead. It is `stop_and_reconcile` when a replacement job may still run
   (poll the one in `instance`), and `null` when there is nothing to recover.
 - Eleven more error codes carry `decision` and `retryable` in the body,
@@ -67,29 +67,29 @@ made; each reached production with the next release after it.
 
 ## 2026-12-29: production release
 
-- [Telephony API](telephony.html#writes): saves sent at the same moment for one
+- [Telephony API](telephony.md#writes): saves sent at the same moment for one
   PBX customer finish sooner. Before, they all waited in a queue, and two of
   them could take 10 seconds or more. Now the next save starts as soon as the one
   before it is done. In our tests on a PBXware server two saves at the same
   moment finished in about 3 and 5 seconds. Four or more at once can still go
   through the queue. Requests and answers stay the same.
-- [Telephony API](telephony.html#writes-on-the-same-object): changes to the same
+- [Telephony API](telephony.md#writes-on-the-same-object): changes to the same
   object that wait in the queue are sent in the order we stored them. A write
   that has not been sent 30 minutes after it was accepted fails with
   `telephony.write_not_started` and is not sent later. Changes sent within
   a few seconds of each other can still be stored in another order, so keep
   waiting for the answer to one change before you send the next.
-- [Accounting API](accounting-operations.html), QuickBooks: changing or voiding
+- [Accounting API](accounting-operations.md#accounting-operations-reference), QuickBooks: changing or voiding
   an invoice, and voiding a payment, finishes sooner. Before, such a request
   often waited more than 10 seconds longer than needed. Requests, answers and
   error codes stay the same.
-- [Accounting API](accounting-operations.html) (Xero): the `balance` of a voided
+- [Accounting API](accounting-operations.md#accounting-operations-reference) (Xero): the `balance` of a voided
   invoice is `0.00` in the document read and in the
   `accounting.document.status_changed` event, as it already was in the result of
   the void. Before, both could still show the amount that was owed before the
   void. A voided prepayment reads `0.00` too. An invoice voided earlier may send
   one more event with the corrected balance.
-- [Context API](context.html) (Xero): when a connection's Xero calls for the
+- [Context API](context.md#context-api) (Xero): when a connection's Xero calls for the
   day run out while a customer summary is being read, the answer is
   `429 context.rate_limited` at once, with `Retry-After`. Before, it could take
   about 10 seconds longer and be a `200` with the missing parts in
@@ -97,62 +97,62 @@ made; each reached production with the next release after it.
   waits up to about 4 seconds for more, then answers with `incomplete_fields` as
   before. That wait could reach 10 seconds, so on a busy connection missing
   parts can become a little more common.
-- [Meetings API](meetings.html), [Context API](context.html) and
-  [Accounting API](accounting-operations.html): a request that waits a moment for
+- [Meetings API](meetings.md#meetings-api), [Context API](context.md#context-api) and
+  [Accounting API](accounting-operations.md#accounting-operations-reference): a request that waits a moment for
   a connection's call limit goes on as soon as calls are available again. Before,
   it could, rarely, wait too long and get a `429`.
 
 ## 2026-12-28: production release
 
-- [Accounting API](accounting-operations.html): saving a customer, an item, an
+- [Accounting API](accounting-operations.md#accounting-operations-reference): saving a customer, an item, an
   invoice or a payment in QuickBooks, and an invoice or a payment in Xero,
   finishes sooner. In our tests a QuickBooks payment went from about 17 to 7
   seconds, an invoice from 14 to 7 and a customer from 11 to 6; a Xero invoice
   went from 8 to 5. Requests, answers, webhooks and error codes stay the same.
-- [Meetings API](meetings.html), [Calendar API](calendar.html) and
-  [Email API](email.html): creating, changing, ending or deleting a meeting or
+- [Meetings API](meetings.md#meetings-api), [Calendar API](calendar.md#calendar-api) and
+  [Email API](email.md#email-api): creating, changing, ending or deleting a meeting or
   an event, and sending an email, finishes sooner: by about half a second in our
   tests. Requests, answers and error codes stay the same.
-- [Meetings API](meetings.html) and [Calendar API](calendar.html): a change
+- [Meetings API](meetings.md#meetings-api) and [Calendar API](calendar.md#calendar-api): a change
   starts right away instead of waiting its turn in a queue. In our tests that
   saved about another half second, and the slowest change took 3.5 seconds
   instead of 9.1. When two changes arrive on one connection at the same moment,
   the second still waits in the queue. Requests, answers and error codes stay
   the same.
-- [Calendar API](calendar.html#failed-writes): the person's permission is
+- [Calendar API](calendar.md#failed-writes): the person's permission is
   checked once more right before a change is sent to Google. A change accepted
   just before the person took the permission away fails with
   `calendar.insufficient_scopes` or `calendar.connection_not_active`, and nothing
   is sent. (This was listed under 2026-12-27 by mistake.)
-- [Accounting API](accounting-operations.html): the same request sent several
+- [Accounting API](accounting-operations.md#accounting-operations-reference): the same request sent several
   times at the same moment (same `idempotency_key`, same body) is no longer
   refused because of the record its own first copy just created: the slower copy
   gets the same job. Before, it could, rarely, get `409 accounting.document_exists`.
   Nothing was created twice before either.
-- [Accounting API](accounting-operations.html), Xero: after several saves at
+- [Accounting API](accounting-operations.md#accounting-operations-reference), Xero: after several saves at
   once, the stored status of an invoice or a payment is up to date within a few
   minutes. Before, it could take more than 10.
 
 ## 2026-12-27: production release
 
-- [Meetings API](meetings.html) and [Calendar API](calendar.html): creating,
+- [Meetings API](meetings.md#meetings-api) and [Calendar API](calendar.md#calendar-api): creating,
   changing, ending or deleting a meeting or an event finishes sooner. In our
   tests the middle time went from about 6 seconds to about 4. Requests, answers
   and error codes stay the same, except for the repeated `idempotency_key` of a
   meeting described below.
-- [Meetings API](meetings.html#after-the-meeting), Google Meet: reads of a
+- [Meetings API](meetings.md#after-the-meeting), Google Meet: reads of a
   meeting's recordings and transcripts have a higher limit per connection, and a
   read just over it waits a moment instead of being refused.
-- [Meetings API](meetings.html#after-the-meeting): the recordings answer becomes
+- [Meetings API](meetings.md#after-the-meeting): the recordings answer becomes
   `final: true` 24 hours after the scheduled end of a meeting nobody ended
   through the API, so you can stop checking it. Before, it could stay open for
   weeks. The meeting itself is not ended. Two new fields: `next_check_at` says
   when to read again, and `all_calls_checked` is false when the meeting had more
   calls than one read covers. A new `reason`, `not_all_calls_checked`.
-- [`meeting.artifacts_ready`](webhooks.html#meetingartifacts_ready) is sent with
+- [`meeting.artifacts_ready`](webhooks.md#meetingartifacts_ready) is sent with
   stage `final` for those meetings too. A new stage, `updated`, tells you about
   a file that appears after `final`; handle it like `final`.
-- [PBX API](telephony.html): a change whose caller hangs up just after the
+- [PBX API](telephony.md#telephony-api): a change whose caller hangs up just after the
   change was accepted still runs at once. Before, it could wait up to about
   two minutes first. It is sent once either way.
 - JSON requests sent without `Content-Type: application/json`: accounting,
@@ -161,21 +161,21 @@ made; each reached production with the next release after it.
   instead of a `500`, a `502` or a misleading `404` or `409`. Send the header,
   as the SDKs do. Mappings, document links and snapshots keep accepting such a
   request, and now check its body.
-- [Meetings API](meetings.html): a repeated `idempotency_key` whose job was
+- [Meetings API](meetings.md#meetings-api): a repeated `idempotency_key` whose job was
   already stored answers that job, even when the connection has become
   read-only since. Before, it could, rarely, be refused with
   `409 meetings.provider_error` (`provider_detail` `connection.read_only`).
   Nothing is sent twice, and a new key on a read-only connection is still
   refused.
-- [Calendar API](calendar.html) and [Meetings API](meetings.html): the same
+- [Calendar API](calendar.md#calendar-api) and [Meetings API](meetings.md#meetings-api): the same
   request sent twice at the same moment (same `idempotency_key`, same body)
   always gets the same operation. Before, the second call could be refused, for
   example with `409 calendar.event_busy` or `409 meetings.update_in_progress`.
   Nothing was sent twice before either.
-- [PBX API](telephony.html#writes): `POST` and `PATCH` requests also take
+- [PBX API](telephony.md#writes): `POST` and `PATCH` requests also take
   `tenant_id` and `idempotency_key` in the JSON body, like the other APIs. The
   `tenant_id` query parameter and the `Idempotency-Key` header keep working.
-- [Calendar API](calendar.html#read-events): the calendar and event lists
+- [Calendar API](calendar.md#read-events): the calendar and event lists
   also take `limit` (1 to 100), like the other APIs. `page_size` keeps working.
 - Error codes: refusals with a `telephony.*` code, and the calendar codes that
   had none, carry `decision` and `retryable` like the other APIs. `409
@@ -187,7 +187,7 @@ made; each reached production with the next release after it.
   the codes a finished job ends with. No code changed.
 - API reference: seven operations now declare the `429` they could already
   answer.
-- [Developer MCP](mcp.html#write-tools): the tools that give someone access
+- [Developer MCP](https://api.integrationengine.ca/console/developer-docs/mcp.html#write-tools): the tools that give someone access
   (`create_key`, `add_member`, `add_webhook`, `update_return_urls`,
   `import_app`) are marked for the agent to ask you first and need
   `developer_confirmed: true`; without it they answer
@@ -203,18 +203,18 @@ made; each reached production with the next release after it.
   instead of seeing an error page.
 - Service keys: a key created to replace another keeps the old key's IP
   ranges unless you send new ones.
-- [Webhooks](webhooks.html#when-a-webhook-keeps-failing): the Console and the
+- [Webhooks](webhooks.md#when-a-webhook-keeps-failing): the Console and the
   developer MCP tool `list_webhooks` mark a webhook as failing after 5 failed
   deliveries in a row. The webhook is not paused.
 - `POST /v1/mappings/{sync_profile_id}/dry-run` is gone and answers
   `404 request.route_not_found`. It never had a successful answer: sync
   profiles are never created, so it could only answer
   `404 sync_profile.not_found`.
-- [Webhooks](webhooks.html#retries): a delivery that keeps failing is tried 12
+- [Webhooks](webhooks.md#retries): a delivery that keeps failing is tried 12
   times over about 24 hours, instead of 5 times over 15 minutes. Between the
   later attempts it shows as `pending` with the time of the next one, and an
   owner can redeliver it at once. Test events keep 5 attempts.
-- [Failed jobs](webhooks.html#what-to-do-about-a-failed-job): the new field
+- [Failed jobs](webhooks.md#what-to-do-about-a-failed-job): the new field
   `recovery` says what to do about a job that ended without success. It is on
   `GET /v1/sync-jobs/{id}`, the job list and the `sync_job.dead_lettered`
   webhook.
@@ -222,7 +222,7 @@ made; each reached production with the next release after it.
   after its deliveries ran out) now sends its `sync_job.dead_lettered` event,
   and an event that could not be recorded when the job ended is sent later
   instead of lost.
-- [Accounting API](accounting-operations.html#errors), QuickBooks: a new job
+- [Accounting API](accounting-operations.md#errors), QuickBooks: a new job
   error `accounting.write_not_applied`. Support can now check a write that had
   no confirmed result and end it as not applied; send the change again under a
   new id. Before, it stayed `accounting.write_uncertain`.
@@ -233,14 +233,14 @@ made; each reached production with the next release after it.
   job as before, except for a PBX write, whose key is remembered for 30 days
   (unchanged). Jobs of accounting, calendar, meeting and email writes and of
   shipping labels are still kept.
-  See [Inspect an operation](index.html#inspect-an-operation).
+  See [Inspect an operation](https://api.integrationengine.ca/console/developer-docs/index.html#inspect-an-operation).
 - Our records of signed requests that passed the sign-in check are deleted after
   30 days, and of refused accounting, calendar, meeting and email requests after
   90. This cannot be undone. See section 7 of the [privacy policy](https://api.integrationengine.ca/privacy).
 
 ## 2026-12-24: production release
 
-- [Telephony API](telephony.html): PBX pages and saves got faster. Up to four
+- [Telephony API](telephony.md#telephony-api): PBX pages and saves got faster. Up to four
   reads run at once on one PBX connection, so a page that loads several lists
   together no longer has some of them refused for that. A single write runs as
   soon as it is accepted instead of waiting for a queue. Requests, answers and
@@ -250,12 +250,12 @@ made; each reached production with the next release after it.
 
 ## 2026-12-23: watches and change events, and Xero in the Context API
 
-- [Context API](context.html), QuickBooks and Xero connections: [watch](context.html#watches)
-  a customer and get [`context.record.changed`](webhooks.html#contextrecordchanged)
+- [Context API](context.md#context-api), QuickBooks and Xero connections: [watch](context.md#watches)
+  a customer and get [`context.record.changed`](webhooks.md#contextrecordchanged)
   when the customer or one of its invoices, payments, credits or refunds
   changes. `GET .../changes` lists what changed since a point, for after an
   outage of your webhook.
-- [`context.record.created`](webhooks.html#contextrecordcreated): a customer was
+- [`context.record.created`](webhooks.md#contextrecordcreated): a customer was
   added in the accounting system.
 - On QuickBooks the event normally comes within a few minutes of the change, and
   within about two hours at most. On Xero, count on up to about four hours for
@@ -265,7 +265,7 @@ made; each reached production with the next release after it.
 - `GET /v1/context/connections/{connection_id}/capabilities` says what works on
   a connection.
 - Summaries of watched customers are stored encrypted while your app watches
-  the customer (see [What we store](context.html#what-we-store)).
+  the customer (see [What we store](context.md#what-we-store)).
 
 ## 2026-12-23: PHP SDK and Laravel package 1.21.0
 
@@ -277,11 +277,11 @@ made; each reached production with the next release after it.
 
 ## 2026-12-23: customer lookup and summary switched on
 
-- [Context API](context.html), QuickBooks connections: find which customer a
+- [Context API](context.md#context-api), QuickBooks connections: find which customer a
   phone number or email address belongs to (`POST /v1/context/lookups`), and
   read that customer's balance, open invoices, last invoice and last payment.
   The first lookup on a connection builds its index; list the
-  [`context.index.ready`](webhooks.html#contextindexready) event to hear when
+  [`context.index.ready`](webhooks.md#contextindexready) event to hear when
   it is done.
 - The `Context` client of the PHP SDK and Laravel package 1.20.0 works in
   production for QuickBooks connections.
@@ -309,14 +309,14 @@ made; each reached production with the next release after it.
   `GET .../pbx-tenants/{pbx_tenant}/greetings` (FusionPBX) returns the sound
   files usable as a `greeting`. On PBXware, `packages` and `trunks` need the
   connection's API key to be allowed on the server's master tenant. See
-  [Lists for writes](telephony.html#lists-for-writes).
+  [Lists for writes](telephony.md#lists-for-writes).
 - Telephony API: ring group create and update take `greeting`, played before
   the members ring, and ring group reads return it.
 - Webhooks: new event `connection.health_changed`, sent once when calls to a
   connection's provider keep failing and the runtime pauses them (`failing`),
   and once when a real call succeeds again (`recovered`), for every provider.
   It is explicit-only: name it in the webhook's event list to receive it. See
-  [`connection.health_changed`](webhooks.html#connectionhealth_changed).
+  [`connection.health_changed`](webhooks.md#connectionhealth_changed).
 
 ## 2026-12-21: production release
 
@@ -347,7 +347,7 @@ made; each reached production with the next release after it.
   live (`POST .../workflows/provision-tenant`, `.../workflows/extension-with-did`,
   `.../workflows/ring-group-setup`), each run as one job of PBX writes sent
   at most once, in order. The PHP SDK and Laravel package 1.19.0 methods for
-  them now work in production. See [Telephony API](telephony.html).
+  them now work in production. See [Telephony API](telephony.md#telephony-api).
 - Telephony API: PBX writes reach the PBX about one second sooner.
 
 ## 2026-12-21: documentation
@@ -356,7 +356,7 @@ made; each reached production with the next release after it.
   `sync_job.completed` or, when it fails, `sync_job.dead_lettered`, so a
   webhook can replace polling a `202`. This has been the behaviour since PBX
   writes reached production on 2026-12-14; nothing changed in the API. See
-  [Webhook when a write finishes](telephony.html#webhook-when-a-write-finishes).
+  [Webhook when a write finishes](telephony.md#webhook-when-a-write-finishes).
 
 ## 2026-12-14: production release
 
@@ -377,7 +377,7 @@ made; each reached production with the next release after it.
 - Onboarding jobs (`/workflows/...`) stay off in production: they answer
   `403 telephony.not_available`, and capabilities report them as
   `not_available`. They are under Coming next.
-  See [Telephony API](telephony.html).
+  See [Telephony API](telephony.md#telephony-api).
 
 ## 2026-12-12: production release
 
@@ -396,7 +396,7 @@ made; each reached production with the next release after it.
   and `get_telephony_request` for your app's failed `/v1/telephony` requests
   of the last 72 hours (at most the newest 1,000 per customer). The developer
   portal's PBX connection panel shows the same failed requests. See
-  [Build a PBX integration](mcp.html#build-a-pbx-integration).
+  [Build a PBX integration](https://api.integrationengine.ca/console/developer-docs/mcp.html#build-a-pbx-integration).
 - PBX writes and onboarding jobs reached production switched off. Nothing
   changes for you yet: they stay under Coming next until they are switched on.
 
@@ -410,7 +410,7 @@ made; each reached production with the next release after it.
   `list()`, `get()`, `voicemailMessages()`, `stats()`, `recordingAudio()`
   and `voicemailAudio()`. The client's `sipCredentials()`, write and
   onboarding job methods are refused in production until those are switched
-  on (under Coming next). See [Telephony API](telephony.html#sdk).
+  on (under Coming next). See [Telephony API](telephony.md#sdk).
 
 ## 2026-12-10: production release
 
@@ -426,7 +426,7 @@ made; each reached production with the next release after it.
   numbers, ring groups, IVR menus, queues, queue agents, conferences,
   voicemail boxes and messages, call records, recordings and call counts,
   paged with a cursor, and download recording and voicemail audio with
-  `Range`. See [Telephony API](telephony.html).
+  `Range`. See [Telephony API](telephony.md#telephony-api).
 - Developer portal: PBX connections show their settings, write switch and
   capabilities.
 - Not switched on yet: the `sip-credentials` read, PBX writes and onboarding
@@ -443,7 +443,7 @@ made; each reached production with the next release after it.
   All reversals of an invoice still never exceed its tax. Available where the
   connection's capabilities show the new feature `tax.rounding_remainder`;
   Xero refuses `remainder`. See
-  [Rules that apply to all of them](accounting-operations.html).
+  [Rules that apply to all of them](accounting-operations.md#accounting-operations-reference).
 - Accounting (QuickBooks): tax codes whose rate has a history, such as the
   Saskatchewan "GST/PST SK" and "PST SK" codes (PST 5% until 2017-03-22, then
   6%), can be mapped and used. They were refused as not usable before. The runtime
@@ -452,7 +452,7 @@ made; each reached production with the next release after it.
   QuickBooks would tax it at the earlier rate. Tax codes whose rate has ended
   (the old HST NB, NL and PE codes) stay not usable and now carry
   `unusable_detail` naming the end date. See
-  [Tax](accounting-operations.html).
+  [Tax](accounting-operations.md#accounting-operations-reference).
 - Telephony and Shipping groundwork (database tables, credentials
   connections, PBX routes) reached production switched off. Nothing changes
   for you yet: no provider takes credentials in production, and the
@@ -471,7 +471,7 @@ made; each reached production with the next release after it.
   states (a PHP `match` with no default arm throws on it), widen any outbox
   status column that is an enum or has a CHECK constraint, and stop
   resending `waiting` rows on the `pending` schedule. See
-  [the outbox pattern](accounting-operations.html#reliable-delivery-the-outbox-pattern).
+  [the outbox pattern](accounting-operations.md#reliable-delivery-the-outbox-pattern).
 
 ## 2026-12-06: production release
 
@@ -489,13 +489,13 @@ made; each reached production with the next release after it.
   written is accepted at once. The Console shows **Stuck writes** per
   customer. The SDK methods arrived with PHP and Laravel 1.18.0 (above); TypeScript and
   Python are under Coming next. See
-  [Writes waiting on a mapping](accounting-operations.html#writes-waiting-on-a-mapping)
-  and [`accounting.mapping.ready`](webhooks.html#accountingmappingready).
+  [Writes waiting on a mapping](accounting-operations.md#writes-waiting-on-a-mapping)
+  and [`accounting.mapping.ready`](webhooks.md#accountingmappingready).
 - Developer MCP server: agents that support Client ID Metadata Documents
   (CIMD), such as Claude, Claude Code and VS Code, sign in with their
   published document instead of registering. Registration (DCR) still works.
   The sign-in page shows the domain that serves the agent's document, and
-  the same return-site list applies. See [Sign in](mcp.html#sign-in).
+  the same return-site list applies. See [Sign in](https://api.integrationengine.ca/console/developer-docs/mcp.html#sign-in).
 - Accounting (QuickBooks): a numbered `accounting.invoice.create` is accepted
   faster. Its duplicate-number check no longer asks QuickBooks; it checks the
   invoice numbers sent through the runtime for that company. A number another
@@ -503,17 +503,17 @@ made; each reached production with the next release after it.
   `accounting.document_exists`. A number that exists only in QuickBooks (entered
   there directly) now fails the job with `accounting.document_exists` instead
   of the submit. Handle the code in both places, as the
-  [error table](accounting-operations.html#errors) already says.
+  [error table](accounting-operations.md#errors) already says.
 - Errors: problem bodies for `accounting.*`, `meetings.*`, `calendar.*` and
   `email.*` codes carry `decision`, `retryable` and, for an accounting
   `fix_setup` refusal such as `accounting.mapping_missing`, `resend_when`.
   A refusal with `retryable: false` fails identically until something
   changes: do not resend it on a timer. See
-  [Accounting operations, Errors](accounting-operations.html#errors).
+  [Accounting operations, Errors](accounting-operations.md#errors).
 - Developer MCP server: guide tools serve the API guides (`get_guide`), the
   accounting and QuickBooks operation catalogs with examples and request
   validators, and `explain_error` for an error code.
-  See [Developer MCP server](mcp.html).
+  See [Developer MCP server](https://api.integrationengine.ca/console/developer-docs/mcp.html).
 
 ## 2026-12-03 (23:12 UTC): production release
 
@@ -527,7 +527,7 @@ made; each reached production with the next release after it.
   progress. While it is in progress, a prepayment apply or unapply on that
   invoice, and a void, delete, update, refund or void of one of its payments
   or prepayments, waits too (`accounting.operation_in_progress`). See
-  [Updating a paid invoice](accounting-operations.html#updating-a-paid-invoice).
+  [Updating a paid invoice](accounting-operations.md#updating-a-paid-invoice).
 - Accounting (QuickBooks): `accounting.invoice.create`,
   `accounting.credit_memo.create` and `accounting.refund.create` now take
   `expected_totals.tax_rounding`: `per_line` (the default, unchanged) or
@@ -539,7 +539,7 @@ made; each reached production with the next release after it.
   a QuickBooks invoice, credit memo or refund create that do not fit its
   rounding are now refused at submit (`409 accounting.tax_mismatch`) instead
   of failing later as a job. See
-  [Rules that apply to all of them](accounting-operations.html).
+  [Rules that apply to all of them](accounting-operations.md#accounting-operations-reference).
 
 ## 2026-12-03: production release
 
@@ -553,7 +553,7 @@ made; each reached production with the next release after it.
   webhooks, replay failed jobs and import an app into production; secrets are
   shown once. My apps has a **Connect an AI agent** panel with the setup for
   each agent, and **Connected agents** to revoke one.
-  See [Developer MCP server](mcp.html).
+  See [Developer MCP server](https://api.integrationengine.ca/console/developer-docs/mcp.html).
 - Accounting (QuickBooks): an `accounting.invoice.update` under a `change_id`
   whose earlier request failed, sent with a new idempotency key, is now refused at
   submit with `409 accounting.revision_conflict` and a message that says to
@@ -600,7 +600,7 @@ made; each reached production with the next release after it.
   sent to the new company (QuickBooks or Xero). It becomes a new document
   there; the old company's document is unchanged. The
   `reservation.erp_id_held_by_other_company` refusal no longer occurs. See
-  [Switching company](accounting-erp-screens.html#switching-company).
+  [Switching company](accounting-erp-screens.md#switching-company).
 - Rate limits: the per-app quota (`429 rate_limit.quota_exceeded`) stays at
   3,000 requests a minute by default and can be raised for one app to a whole
   multiple of that on request. On a signed `/v1` request the `429` body's
@@ -616,12 +616,12 @@ made; each reached production with the next release after it.
   returns `title`, `start`, `end`, `scheduled_start` and `scheduled_end` as
   `null`; ids, the join link, meeting code, dial-in, access and status stay.
   An active meeting on a connected account is not affected. See
-  [Meetings](meetings.html#what-the-runtime-keeps-and-for-how-long).
+  [Meetings](meetings.md#what-the-runtime-keeps-and-for-how-long).
 - Email: `message.from.email` sets the From address of a send (default: the
   connected mailbox). The runtime checks syntax only; Gmail sends from a
   verified send-as alias and may replace an unverified one with the mailbox
   address. A same-key retry with a different `from.email` answers
-  `409 email.idempotency_conflict`. See [Send a message](email.html#send-a-message).
+  `409 email.idempotency_conflict`. See [Send a message](email.md#send-a-message).
 - Calendar: the status link of a write (`polling_url`,
   `GET /v1/calendar/operations/{job_id}`) now answers the write's status in the
   rare case where the write was accepted but its job was not recorded against
@@ -637,7 +637,7 @@ made; each reached production with the next release after it.
   that resolved Guzzle 8.
 - Docs: Xero is available in Production (the environments table said
   otherwise), and the accounting reference now states how tax is rounded and
-  compared (see [Operations](accounting-operations.html#operations)).
+  compared (see [Operations](accounting-operations.md#operations)).
 - Accounting: customer, item and tax code bindings now stay usable after a
   reconnect to the same QuickBooks company or Xero organisation. Before, they
   read as unbound (`409 accounting.mapping_missing` with
@@ -657,7 +657,7 @@ made; each reached production with the next release after it.
   `provider_detail` `reservation.company_unknown` on a job), and
   nothing is sent; contact support. Calendar, Meet, Teams and email sends are
   unchanged. See
-  [Switching company](accounting-erp-screens.html#switching-company).
+  [Switching company](accounting-erp-screens.md#switching-company).
 
 ## 2026-11-29
 
@@ -666,7 +666,7 @@ made; each reached production with the next release after it.
   `principal_ref`) for every provider. The return URL's parameters are not
   signed, so confirm with this read before you store a connection. For a team
   inbox it returns the existing mailbox connection. See
-  [Connect callback](email.html#connect-callback).
+  [Connect callback](email.md#connect-callback).
 - Email: a same-key retry that uploaded the same file again (new
   `attachment_ref`, same bytes) or spells out the upload's own
   `content_type` now replays instead of answering
@@ -689,7 +689,7 @@ made; each reached production with the next release after it.
 - Email: team inboxes. When a second person connects a mailbox the tenant
   already has, the return URL now carries `connection_id` of the existing
   connection next to `reason=grant_already_exists`; use it for that person
-  too. See [Send email from Gmail](email.html#send-email-from-gmail).
+  too. See [Send email from Gmail](email.md#send-email-from-gmail).
 
 ## 2026-11-27
 
@@ -697,7 +697,7 @@ made; each reached production with the next release after it.
   name it in `message.attachments` (inline images with `content_id`). Gmail
   takes messages up to 35 MB as sent (files up to about 25 MB). Capabilities
   add `inline_attachments`, `max_message_bytes` and `max_attachment_bytes`.
-  See [Attachments](email.html#attachments).
+  See [Attachments](email.md#attachments).
 - Email: the message body and attachments are now kept only until the send
   ends; the subject, addresses and file names stay for 90 days as before.
   `internet_message_id` can be `null` for a provider that assigns its own.
@@ -705,7 +705,7 @@ made; each reached production with the next release after it.
   `disconnect()`, `waitFor()`, `isFinished()` and `decisionFor()`;
   `send()` uses `external_ref` as the idempotency key when you pass none.
   `Connections::disconnect()` reads the account id from the connection, so
-  it works for every provider without passing it. See [Email API](email.html).
+  it works for every provider without passing it. See [Email API](email.md#email-api).
 - Calendar: a create that was refused after an earlier try may have
   written the event (for example the write was switched off mid-retry) is
   now reported uncertain, so the next create reads the event back instead of
@@ -717,7 +717,7 @@ made; each reached production with the next release after it.
 - Email: replies thread in the sender's own Gmail. A reply to a message you
   sent joins its thread with the full `References` chain; for a message you
   received, pass `reply.thread_id` and `reply.references`. Sent messages
-  return `thread_id`. See [Replies](email.html#replies).
+  return `thread_id`. See [Replies](email.md#replies).
 - Email: `message.from.name` sets the sender's display name.
 - Email: up to 500 recipients per Gmail message (was 100); international
   domains are converted for you.
@@ -725,7 +725,7 @@ made; each reached production with the next release after it.
   `principal_label` and `capabilities`. A mailbox whose sign-in ended stays
   listed as `reconnect_required` instead of disappearing.
 - Email: every error code is in one closed table with its SDK decision
-  ([Errors](email.html#errors)). New: `email.provider_rate_limited`,
+  ([Errors](email.md#errors)). New: `email.provider_rate_limited`,
   `email.admin_blocked` (Workspace admin blocked the app),
   `email.not_admitted` (also `409` on a same-key retry of a message that was never queued), `email.admission_refused`, `email.provider_error`, `email.too_many_recipients`,
   and `403 email.provider_not_enabled` for an app not set up for the provider
@@ -898,7 +898,7 @@ made; each reached production with the next release after it.
   replay of its failed job through `POST /v1/sync-jobs/{id}/replay` or the
   developer portal: nothing is sent; resend under a new `idempotency_key`. The PHP SDK's `listRecords` gains `$customer`, and
   `startBindJob` and `bindJobResults` refuse `prepayment` before sending.
-  See [Opening balances](accounting-operations.html#opening-balances-credits-entered-in-the-provider).
+  See [Opening balances](accounting-operations.md#opening-balances-credits-entered-in-the-provider).
 - New opt-in webhook event `meeting.artifacts_ready`: a meeting's recording
   and transcript links, at most twice per meeting (stage `available` when a
   file is first ready, stage `final` when the answer stops changing). The
@@ -981,7 +981,7 @@ made; each reached production with the next release after it.
   `applyPrepayment`, `unapplyPrepayment`, `refundPrepayment`,
   `voidPrepayment`): `accounting.prepayment.create`, `.apply`, `.unapply`,
   `.refund` and `.void` for retainers and wallet top-ups
-  ([Retainers and wallets](accounting-operations.html#retainers-and-wallets)).
+  ([Retainers and wallets](accounting-operations.md#retainers-and-wallets)).
   Not offered yet: each answers `422 accounting.capability_unsupported`
   (`reason` `not_offered_yet`) until its provider writes ship.
 
@@ -1003,13 +1003,13 @@ made; each reached production with the next release after it.
 - `POST /v1/accounting/operations` accepts an optional `erp_created_at` on
   creates (invoice, payment, refund, credit memo, credit memo apply): when the
   ERP created the document, RFC 3339 with the tenant's offset. The
-  [sync start date](accounting-operations.html#sync-start-date) is then
+  [sync start date](accounting-operations.md#sync-start-date) is then
   compared with it instead of the document date, so a document created after
   connecting but dated earlier is no longer refused with
   `accounting.before_sync_start`. The refusal carries `compared`.
 - Updates, voids and deletes of linked invoices and payments are no longer
   checked against the sync start date (the closing date still applies).
-- Docs: [Reliable delivery: the outbox pattern](accounting-operations.html#reliable-delivery-the-outbox-pattern).
+- Docs: [Reliable delivery: the outbox pattern](accounting-operations.md#reliable-delivery-the-outbox-pattern).
 - SDKs: PHP/Laravel `erpCreatedAt` (`?DateTimeInterface`) on `buildRequest`,
   `execute` and the create helpers, and `OutboxDecision`; TypeScript
   `erpCreatedAt` and `outboxDecisionFor`; Python `erp_created_at` and
@@ -1018,7 +1018,7 @@ made; each reached production with the next release after it.
 ## 2026-11-18
 
 - New `GET /v1/accounting/connections/{id}/capabilities`
-  ([Capabilities](accounting-operations.html#capabilities)): for this
+  ([Capabilities](accounting-operations.md#capabilities)): for this
   tenant's connection now, every neutral operation with `available`, `reason`,
   `alternative`, `performed_as` and `side_effects`, and provider-neutral
   feature flags (`invoice.reference`, `invoice.update_lines`,
@@ -1033,7 +1033,7 @@ made; each reached production with the next release after it.
 
 ## 2026-11-17
 
-- Docs: a new [Reversing payments and invoices](accounting-operations.html#reversing-payments-and-invoices)
+- Docs: a new [Reversing payments and invoices](accounting-operations.md#reversing-payments-and-invoices)
   section shows, for `accounting.payment.void`, `.delete` and `.update` and
   `accounting.invoice.delete`, what QuickBooks and Xero each allow and which
   error code each provider refusal returns (deposited, reconciled or batch
@@ -1117,7 +1117,7 @@ made; each reached production with the next release after it.
   `snapshot` or `live`; up to 1,000 records against a ready snapshot, 100
   live), and the records list takes `source` and `q` (exact email or name
   prefix). Both are off until they are enabled for your app. See
-  [ERP screens](accounting-erp-screens.html#large-customer-and-item-lists).
+  [ERP screens](accounting-erp-screens.md#large-customer-and-item-lists).
 - New errors `accounting.snapshot_unsupported`,
   `accounting.snapshot_refresh_too_soon`, `accounting.snapshot_capacity`,
   `accounting.snapshot_not_enabled`, `accounting.snapshot_refused`,
@@ -1159,7 +1159,7 @@ made; each reached production with the next release after it.
   `connection.reconnect_required` and `connection.disconnected`
   (`data.connection` with `id`, `provider_key`, `status`, `previous_status`
   and `reason`). A webhook with no event filter does not receive them. See
-  [Webhooks](webhooks.html#connection). PHP SDK 1.5.0 parses them and adds
+  [Webhooks](webhooks.md#connection). PHP SDK 1.5.0 parses them and adds
   `Connections::reconnect()`; Laravel package 1.5.0 fires
   `ConnectionStatusChanged` and `ConnectionReconnectRequired`.
 - **Test events.** App owners can send a `webhook.test` delivery to one
@@ -1167,7 +1167,7 @@ made; each reached production with the next release after it.
   `WebhookTestReceived`.
 - **Webhooks in OpenAPI.** The spec now has a `webhooks` section with every
   event's headers and body schema, and
-  [webhook signing vectors](outbound-webhook-signing.json) are published.
+  [webhook signing vectors](https://api.integrationengine.ca/console/developer-docs/outbound-webhook-signing.json) are published.
 - **Xero connect.** `POST /v1/connections/connect-session` accepts
   `provider_key: "xero"`. New refusals `400 connect.scopes_not_permitted` and
   `503 connect.provider_not_configured`. PHP SDK 1.4.0 takes the provider as an
@@ -1178,7 +1178,7 @@ made; each reached production with the next release after it.
   webhook delivery again from the Console, at most 5 times per delivery. The
   body, `delivery_id` and `event_id` are unchanged; the signature is fresh
   and `X-IR-Attempt` restarts at 1. See
-  [Webhooks](webhooks.html#redeliver-a-failed-delivery).
+  [Webhooks](webhooks.md#redeliver-a-failed-delivery).
 
 ## 2026-11-08
 
@@ -1224,7 +1224,7 @@ made; each reached production with the next release after it.
   mappings, reference data, connection settings, record list/match/bind, and
   `POST /v1/accounting/operations` with
   `GET /v1/accounting/operations/{job_id}`. PHP SDK 1.3.0 adds `Accounting`;
-  `QuickBooks` is deprecated. See [Accounting operations](accounting-operations.html).
+  `QuickBooks` is deprecated. See [Accounting operations](accounting-operations.md#accounting-operations-reference).
 - **Invoice create v6** adds duplicate-number and closing-date checks.
 
 ## 2026-10-26
@@ -1302,7 +1302,7 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
-- [Accounting API](accounting-operations.html) (QuickBooks): when an invoice was
+- [Accounting API](accounting-operations.md#accounting-operations-reference) (QuickBooks): when an invoice was
   written but QuickBooks holds other totals, another date or another number, the
   job fails with `accounting.write_uncertain` instead of
   `accounting.tax_mismatch`. The advice is now to stop and reconcile, never to
@@ -1316,11 +1316,11 @@ made; each reached production with the next release after it.
 - `POST /v1/operations/execute`: the answer has `idempotent_replay`. When it is
   true, the key already had a job, which may have finished or failed: read
   `polling_url` for its state.
-- [Prepayments](accounting-operations.html) (QuickBooks and Xero): applying a
+- [Prepayments](accounting-operations.md#accounting-operations-reference) (QuickBooks and Xero): applying a
   prepayment again under an application id that was already unapplied is refused
   with `409 accounting.idempotency_conflict`. Today it answers `completed` and
   applies nothing. Send a new application id.
-- [Accounting API](accounting-operations.html) (QuickBooks):
+- [Accounting API](accounting-operations.md#accounting-operations-reference) (QuickBooks):
   - Deleting an invoice you voided through this API is `409 accounting.unsupported_change`. Today it is
     `accounting.invalid_input` or `accounting.revision_conflict`.
   - A tax code match answers `429` or `503` when QuickBooks did not give the list
@@ -1329,10 +1329,10 @@ made; each reached production with the next release after it.
     until QuickBooks sends its notification.
   - A second invoice create under a used `erp_id` with other content says so in
     the job's `message`.
-- [Activity log](accounting-erp-screens.html): a finished operation has
+- [Activity log](accounting-erp-screens.md#erp-screens-for-accounting): a finished operation has
   `document.provider_id`, and prepayment and credit application lines are worded
   correctly.
-- [Telephony API](telephony.html#calls-records-and-times): call records that you
+- [Telephony API](telephony.md#calls-records-and-times): call records that you
   can store and compare across PBXs.
   - **Changed meaning, PBXware:** `duration_seconds` will be talk time, as it is on
     FusionPBX. Today it includes ringing. The totals and averages of `stats`
@@ -1345,25 +1345,43 @@ made; each reached production with the next release after it.
     a call with several records counts more than once, and so can its talk time.
   - PBXware: the `extension` filter also returns the calls that the extension
     made with another caller ID. Today they are missing.
-- [Telephony API](telephony.html#pbx-differences) (PBXware): an IVR key that goes
+- [Telephony API](telephony.md#pbx-differences) (PBXware): an IVR key that goes
   to a queue reads `queue`. Today it reads `ring_group`. An IVR name with a
   hyphen or other ASCII punctuation is refused before the
   write, and `field_rules` names the rule. Today the PBX refuses it.
-- [Accounting API](accounting-operations.html) and
+- [Accounting API](accounting-operations.md#accounting-operations-reference) and
   `POST /v1/operations/execute`: a date that does not exist, such as
   `2026-13-40`, is refused with `400 request.validation_failed` and nothing is
   written. Today it is accepted with `202`, and QuickBooks can create the
   document under another date while the job reports a failure. Real dates are
   not affected.
-- [Telephony API](telephony.html#reads) (PBXware): call records filtered by
+- Fixes from a full test of the developer experience:
+  - `GET /v1/sync-jobs/{id}` and the job list gain `attempts_made`, how often a
+    job ran. `attempt_count` counts only attempts that failed and were retried.
+  - The job list refuses a `cursor` it did not return with
+    `400 request.validation_failed`. Today it answers the first page again, which
+    can make a loop endless.
+  - `GET /v1/providers` says `enabled: false` for a provider that cannot be
+    connected in that environment, such as Microsoft Teams.
+  - In the API file, the patterns of an event's `description` and `location` and
+    of PBX `domain` fields accept ordinary text. The codes a finished QuickBooks
+    or Xero job can carry are in `x-ir-stored-job-codes`.
+  - Developer MCP: `check_setup` can check a webhook on its own and offers no
+    revoked one; `list_enabled_operations` also lists the calendar, context, email,
+    meetings, telephony and shipping operations; `explain_error` knows the codes
+    of finished jobs and webhook deliveries.
+  - Webhook deliveries show how often each was sent, starting at 1.
+  - PHP SDK, next release: `uploadAttachmentFile()` sends a CSV file as `text/csv`,
+    and the Google Calendar example uses the current Calendar API.
+- [Telephony API](telephony.md#reads) (PBXware): call records filtered by
   `direction` work when you also send `extension`. Today this filter always
   fails. Without `extension` the answer will be a clear
   `422 telephony.validation_failed`.
-- [Telephony API](telephony.html#caller-id-in-call-records): call records gain
+- [Telephony API](telephony.md#caller-id-in-call-records): call records gain
   `caller_id_number` and `caller_id_name` (the outside number an outbound call
   went out with), `dialed_number`, `sip_call_id` and `hangup_cause`. PBXware
   reports only the first two. The fields you read today do not change.
-- [Telephony API](telephony.html#default-caller-id-of-an-extension) (FusionPBX):
+- [Telephony API](telephony.md#default-caller-id-of-an-extension) (FusionPBX):
   extensions gain `caller_id_number` and `caller_id_name`, the default caller ID
   of their outbound calls. You can read, set and clear them.
 - TypeScript and Python SDKs, next release: one set of job end states and
@@ -1371,33 +1389,33 @@ made; each reached production with the next release after it.
   `Calendar` and `Meetings`. The new `telephony.*` and calendar decisions and
   `accounting.write_not_applied` are in their tables, and `SyncJob::recovery()`
   reads a failed job's `recovery`.
-- [Email API](email.html#send-email-from-outlook): people on Microsoft 365
+- [Email API](email.md#send-email-from-outlook): people on Microsoft 365
   connect their Outlook mailbox (`provider_key` `microsoft-mail`) and send
   with the same code as Gmail, with messages up to 35 MB. `GET /v1/email/providers` gains
   `admin_consent_url`, the page where a customer's administrator approves the
   app; a connect can fail with `reason` `admin_consent_required`; finished
   sends can end `email.send_as_denied` or `email.mailbox_unavailable`.
-- [Email API](email.html#read-a-mailbox), Outlook connections: list the
+- [Email API](email.md#read-a-mailbox), Outlook connections: list the
   messages of a mailbox, read one with its body, and download its attachments.
   `operations_enabled` in `GET /v1/email/providers` can list `message.read`;
   `enabled` still means sending is on. New error codes
   `email.reading_unsupported` and `email.attachment_not_downloadable`. The
   PHP, TypeScript and Python SDKs get `messages()`, `message()` and `downloadAttachment()` (Python
   `download_attachment()`).
-- [Email API](email.html#new-mail), Outlook connections: five opt-in webhooks,
+- [Email API](email.md#new-mail), Outlook connections: five opt-in webhooks,
   `email.message.received`, `email.message.updated`, `email.message.removed`,
   `email.sync.reset` and `email.sync.lost`, say what changes in the Inbox. Each
   connection in `GET /v1/email/providers` gains `sync` (`state`, `push`,
   `last_synced_at`). The SDKs get the event constants, and Laravel the
   `EmailMessageChanged` and `EmailSyncInterrupted` events. A webhook added with
-  `email_summary` also gets a [summary](webhooks.html#message-summary) of each
+  `email_summary` also gets a [summary](webhooks.md#message-summary) of each
   new message (sender, subject, first characters of the text), read when the
   event is sent and not kept.
-- [Email API](email.html#mark-messages-read-or-unread), Outlook connections:
+- [Email API](email.md#mark-messages-read-or-unread), Outlook connections:
   mark up to 20 messages read or unread in one request. `capabilities` and
   `granted_capabilities` gain `mark_read`; `operations_enabled` can list
   `message.update`. SDK method `markRead()` (Python `mark_read()`).
-- [Meetings API](meetings.html#help-text-for-your-customers): a Microsoft Teams
+- [Meetings API](meetings.md#help-text-for-your-customers): a Microsoft Teams
   connect that needs an administrator's approval ends with `reason`
   `admin_consent_required` instead of `access_denied` or `provider_error`.
 - SDKs: the TypeScript and Python SDKs (merged, not yet published) gained the
@@ -1411,8 +1429,8 @@ made; each reached production with the next release after it.
   polling with `waitFor()` (Python `wait_for()`), `sent()`, attachment uploads
   and `decisionFor()`. `Connections.start()` in both SDKs accepts
   `google-mail` and `google-calendar` with `principal_ref`. See
-  [SDK versions](email.html#sdk-versions).
-- [Shipping API](shipping.html), UPS first: prices, labels, voids and tracking
+  [SDK versions](email.md#sdk-versions).
+- [Shipping API](shipping.md#shipping-api), UPS first: prices, labels, voids and tracking
   on your customer's own carrier account, with the same code for every carrier.
   A label is bought at most once per `idempotency_key`, and a lost answer is
   never sent again. Eight opt-in `shipping.*` webhooks. The PHP SDK and
@@ -1439,9 +1457,9 @@ made; each reached production with the next release after it.
   `access` option on `Connections.start()`, `Telephony` clients with
   `packages()` and the `trunks` and `greetings` lists, and the
   `connection.health_changed` constants.
-- [Context API](context.html): the TypeScript and Python SDKs (merged, not yet
+- [Context API](context.md#context-api): the TypeScript and Python SDKs (merged, not yet
   published) get a `Context` client.
-- [Accounting API](accounting-operations.html) (QuickBooks): three reads give a
+- [Accounting API](accounting-operations.md#accounting-operations-reference) (QuickBooks): three reads give a
   clear answer where they used to say "try again".
   - `GET …/documents/{invoice|payment|prepayment}/{erp_id}` of a document that
     QuickBooks no longer has is `410 accounting.document_deleted`, like the PDF
@@ -1450,7 +1468,7 @@ made; each reached production with the next release after it.
   - Looking up or binding a QuickBooks record by an id that does not exist says
     that it was not found, and repeating it no longer pauses the connection.
   - A prepayment that was partly refunded can be read. In the QuickBooks status
-    read and [webhook](webhooks.html#quickbookstransactionstatus_changed) the
+    read and [webhook](webhooks.md#quickbookstransactionstatus_changed) the
     refunded part is the new optional field `other_linked_minor`.
 - Connecting an accounting provider: a customer who left one provider's sign-in
   unfinished can start the other one at once. The unfinished one ends with the
@@ -1465,16 +1483,16 @@ made; each reached production with the next release after it.
   if you call it on every connect; use your stored `tenant_id` instead. The
   name check was never a security boundary: only the external id decides which
   customer it is. The old refusal stays available as an option.
-- [Meetings API](meetings.html#errors): ending or updating a meeting that is
+- [Meetings API](meetings.md#errors): ending or updating a meeting that is
   still being created answers `409 meetings.meeting_not_started`, and sending
   the same request again works once the create is done. It was
   `meeting_not_active`, which reads as "nothing to end". Listing the meetings of
   an id that is not a meeting connection is `404
   meetings.connection_not_found`, not an empty list.
-- [Email API](email.html#errors): a refused send says what was wrong when we can
+- [Email API](email.md#errors): a refused send says what was wrong when we can
   tell (a recipient, the conversation, the size), and the new optional field
   `error.provider_error_code` has the provider's own error word.
-- [Context API](context.html):
+- [Context API](context.md#context-api):
   - While the accounting system does not answer, a lookup that has no index yet
     says `provider_unavailable`. When the accounting system refuses the
     connection, it says `reconnect_required`. Both said `index_not_ready`, with
@@ -1483,14 +1501,14 @@ made; each reached production with the next release after it.
     `stale`.
   - A PBX or carrier connection id is a `404`, not a `500`, also in the
     capabilities and settings reads of the Accounting API.
-- [Calendar](calendar.html) and [Email](email.html#read-a-mailbox) reads: a time
+- [Calendar](calendar.md#calendar-api) and [Email](email.md#read-a-mailbox) reads: a time
   filter with a date that does not exist (30 February) is refused with `400`.
   It was read as a day in March.
-- [Accounting API](accounting-operations.html#updating-a-paid-invoice) (Xero): a
+- [Accounting API](accounting-operations.md#updating-a-paid-invoice) (Xero): a
   due date or line description change now also works on an invoice whose payment,
   credit or refund was written through this API. It always ended
   `accounting.revision_conflict` before.
-- [Accounting API](accounting-operations.html#errors) (Xero), clearer refusals:
+- [Accounting API](accounting-operations.md#errors) (Xero), clearer refusals:
   - An `accounting.invoice.create` with other content under an `erp_id` that is
     already written ends `accounting.document_exists` and names the invoice in
     `candidate_provider_id`.

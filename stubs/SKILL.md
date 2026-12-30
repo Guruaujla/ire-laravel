@@ -1,6 +1,6 @@
 ---
 name: accounting-integration-runtime
-description: Use when writing or changing code in this Laravel app that syncs with an accounting provider (QuickBooks today) through the Integration Runtime (invoices, payments, refunds, credit memos, customers, items, mappings, connect flow, webhooks).
+description: Use when writing or changing code in this Laravel app that syncs with an accounting provider (QuickBooks or Xero) through the Integration Runtime (invoices, payments, refunds, credit memos, customers, items, mappings, connect flow, webhooks).
 ---
 
 # Accounting via the Integration Runtime (Laravel)

@@ -53,7 +53,8 @@ final class CheckCommand extends Command
 
             return self::FAILURE;
         }
-        $this->info('Signed request accepted (HTTP ' . $status . ').');
+        // The probe asks for a customer that does not exist, so 404 is the usual good answer.
+        $this->info('Signed request accepted: URL, app, key and secret are correct.');
 
         $tenant = $this->option('tenant');
         if (is_string($tenant) && $tenant !== '') {

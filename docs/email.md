@@ -11,7 +11,7 @@ fields. They never carry provider ids or raw headers.
 
 Your coding agent can read this guide and check your app's setup, customers and
 failed jobs through the
-[Developer MCP server](https://docs.integrationengine.ca/mcp.html).
+[Developer MCP server](https://api.integrationengine.ca/console/developer-docs/mcp.html).
 
 Gmail sending is live. `GET /v1/email/providers` lists the operations
 switched on (`operations_enabled`); show the connect button only when a
@@ -50,8 +50,9 @@ Not available yet:
 ## Steps
 
 1. Sign every `/v1` request. Use an SDK: PHP (`Email`), the Laravel
-   package (`IntegrationRuntime::email()`), TypeScript or Python (`Email`). See [SDK versions](#sdk-versions)
-   for the version each feature needs.
+   package (`IntegrationRuntime::email()`). The TypeScript and Python SDKs are not published
+   to npm or PyPI yet; from those languages, sign the requests yourself.
+   [SDK versions](#sdk-versions) has the version each feature needs.
 2. Register or resolve the runtime `tenant_id` (`POST /v1/tenants`).
 3. Connect each person's mailbox (see [Send email from Gmail](#send-email-from-gmail)).
 4. `GET /v1/email/providers?tenant_id=…` returns each provider's capabilities
@@ -469,6 +470,8 @@ Rules:
 - At least one recipient across `to`, `cc` and `bcc`, at most the provider's
   `max_recipients` (500 for Gmail and Outlook). More answers `400 email.too_many_recipients`.
 - `subject` at most 998 bytes. `text` and/or `html`, at most 512 KB together.
+  A message needs one of them, but an empty string counts: a template that
+  renders to nothing sends a blank email, so check it before you send.
 - Addresses are plain addresses (`person@example.com`); display names go in
   `name`. Non-English subjects and names are encoded for you, and
   international domains (`ana@exämple.com`) are converted for you.
@@ -492,7 +495,8 @@ Upload each file first, then name it in the message.
 
 1. `POST /v1/email/attachments?tenant_id=…&connection_id=…` with the file's
    bytes as the body, its media type as `Content-Type`, and `Content-Length`
-   (SDK: `uploadAttachment()` or `uploadAttachmentFile()`; Python
+   (SDK: `uploadAttachment()` or `uploadAttachmentFile()`, which takes the
+   media type from the file name; Python
    `upload_attachment()` or `upload_attachment_file()`). The answer is
    `201` with `attachment_ref`, `size`, `sha256` and `expires_at`.
 2. Send with `message.attachments`:
@@ -781,7 +785,7 @@ only once (retry the latest attempt if that one also fails).
 
 ### Webhook when a write finishes
 
-Every send is a sync job, so a [webhook](webhooks.html#syncjob) that receives
+Every send is a sync job, so a [webhook](webhooks.md#sync_job) that receives
 `sync_job.*` events is told when it ends:
 
 | `message.status` | Event | `data.sync_job` |
@@ -808,7 +812,7 @@ Every send is a sync job, so a [webhook](webhooks.html#syncjob) that receives
 
 ### Mailbox connection events
 
-The [connection events](webhooks.html#connection) cover mailboxes too:
+The [connection events](webhooks.md#connection) cover mailboxes too:
 `connection.reconnect_required` (the mailbox's sign-in stopped working: ask
 the person to reconnect), `connection.connected` and
 `connection.disconnected`. They are sent only to webhooks that list them.
@@ -998,7 +1002,7 @@ one (for example `invalidArgument`). The SDKs'
 
 ## SDK versions
 
-| Feature | PHP SDK and Laravel package | TypeScript and Python SDKs |
+| Feature | PHP SDK and Laravel package | TypeScript and Python SDKs (0.2.0 is not published yet) |
 |---|---|---|
 | Connect, send, `waitFor()`, `decisionFor()`, `sent()` | 1.16.0 or later | 0.2.0 or later |
 | Attachments (`uploadAttachment()`, `uploadAttachmentFile()`) | 1.17.0 or later | 0.2.0 or later |

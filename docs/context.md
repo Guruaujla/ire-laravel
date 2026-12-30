@@ -15,7 +15,7 @@ It only reads. It never writes to the accounting system.
 ## Steps
 
 1. Sign every `/v1` request. Use an SDK: PHP (`Context`), the Laravel package
-   (`IntegrationRuntime::context()`), TypeScript or Python (`Context`). See
+   (`IntegrationRuntime::context()`), TypeScript or Python (`Context`; not published yet). See
    [SDK](#sdk).
 2. Register or resolve the runtime `tenant_id` (`POST /v1/tenants`) and connect
    the customer's accounting system. An app that never writes accounting data
@@ -122,7 +122,9 @@ document of the customer in the accounting system, not only the ones your app
 created. `observed_at` says when it was read there.
 
 - **Any customer.** The first request reads the accounting system and takes a
-  few seconds. For the next 15 minutes the answer comes at once from an
+  few seconds. Requests for one connection run one after another, so several first
+  requests at once take longer (about 10 seconds for eight) and some can answer
+  `429 context.rate_limited`: wait `Retry-After` and ask again. For the next 15 minutes the answer comes at once from an
   encrypted copy. Once that copy is over a minute old, `stale` is `true` and a
   new one is being read: show what you have, and ask again after a few seconds
   if you need the newest figures.
@@ -198,7 +200,10 @@ created. `observed_at` says when it was read there.
   `balance` means the customer is in credit. When a customer has open documents
   in several currencies (Xero), the totals and `accounting.currency` are
   `null`; each open invoice carries its own currency.
-- **`url`** and **`online_url`** may be `null`. They are for Xero for now.
+- **`url`** opens the customer or invoice in the accounting system. QuickBooks
+  fills it; it is `null` on Xero. **`online_url`**, the page your customer's
+  client can open, may be `null` too.
+- **`last_invoice`** can be a voided invoice, with `total_amount` `0.00`.
 - **`open_invoices`** lists up to 5, oldest due date first.
   `open_invoice_count` counts them all.
 - **`active`** is `false` when the customer was made inactive in the accounting
@@ -325,7 +330,7 @@ what you can use on a connection now. It makes no call to the accounting system.
 | `400 context.invalid_input` | Fix the request: a lookup with no phone or email, a `default_region` that is not a known country, or a `since` that is no `sequence` or UTC time. |
 | `403 operation_not_enabled`, `403 tenant_operation_not_enabled` | Summaries, or watches, are switched off. Show the match without a summary; try the watch again later. |
 | `404 context.connection_not_found` | Use the `connection_id` of a lookup result of the same tenant. |
-| `404 context.record_not_found` | The customer is no longer there (merged into another, for example). Look the phone number or email address up again. |
+| `404 context.record_not_found` | The customer is no longer there (merged into another, for example). Look the phone number or email address up again. A watch also answers this for a customer added moments ago: wait for [`context.record.created`](webhooks.md#contextrecordcreated), then start it. |
 | `409 context.index_not_ready` | A watch needs the connection's index. Look the customer up, wait for [`context.index.ready`](webhooks.md), then start the watch again. |
 | `409 context.index_too_large` | The connection has more than 100,000 customers, so none can be watched. |
 | `409 context.watch_limit_reached` | The connection has 25,000 watched customers. End watches you no longer need. |

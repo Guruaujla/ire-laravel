@@ -27,7 +27,7 @@ the server, stored encrypted and never returned.
 
 1. Sign every `/v1` request. Use an SDK: PHP (`Telephony`), the Laravel
    package (`IntegrationRuntime::telephony()`), TypeScript or Python
-   (`Telephony`). See [SDK](#sdk).
+   (`Telephony`; not published yet). See [SDK](#sdk).
 2. Register or resolve the runtime `tenant_id` (`POST /v1/tenants`).
 3. Connect the customer's PBX server (see [Connect a PBX server](#connect-a-pbx-server)).
    Store the `connection_id`.
@@ -228,7 +228,7 @@ says what this server and API key can do:
   no stored probe yet) probes the server first. A failed probe keeps the last
   stored one and adds a warning in `meta.warnings`; an operation the probe
   could not test is listed in a warning starting `unverified:`. For an agent on
-  the [developer MCP](mcp.html#read-tools), the PBX is checked at most once in
+  the [developer MCP](https://api.integrationengine.ca/console/developer-docs/mcp.html#read-tools), the PBX is checked at most once in
   60 seconds per connection, failed checks included; other calls answer from
   the stored check with a warning starting `refresh_skipped:`.
 
@@ -298,7 +298,7 @@ because an old PBXware id can equal another extension's number.
 ### Calls, records and times
 
 The PBXware changes below, `call_id` and `ring_seconds` are not in production
-yet: see [Coming next](changelog.html#coming-next-not-in-production-yet).
+yet: see [Coming next](changelog.md#coming-next-not-in-production-yet).
 
 One call can have several records: one per leg or retry. On PBXware an inbound
 call can have one to the number rung and one to the phone.
@@ -338,7 +338,7 @@ call can have one to the number rung and one to the phone.
 ### Caller ID in call records
 
 Five fields of a `cdrs` record. Not in production yet: see
-[Coming next](changelog.html#coming-next-not-in-production-yet).
+[Coming next](changelog.md#coming-next-not-in-production-yet).
 
 | Field | FusionPBX | PBXware |
 |---|---|---|
@@ -451,7 +451,7 @@ on the PBX as it is written: there is no separate "apply" or "reload" step.
 `<resource>` is one of `extensions`, `dids`, `ring-groups`, `ivrs`,
 `conferences`, `queues`, `queue-agents` and `voicemail-boxes` (the operation
 ids use `_`: `ring_groups.create`). Every write takes `?tenant_id=…` like the
-reads. The [full API reference](reference.html) lists each body's fields.
+reads. The [full API reference](https://api.integrationengine.ca/console/developer-docs/reference.html) lists each body's fields.
 
 What every write needs:
 
@@ -558,7 +558,7 @@ A write is sent to the PBX at most once.
 
 ### Webhook when a write finishes
 
-Every write is a sync job, so a [webhook](webhooks.html#syncjob) that
+Every write is a sync job, so a [webhook](webhooks.md#sync_job) that
 receives `sync_job.*` events is told when it ends. You can use this instead
 of polling a `202`:
 
@@ -739,10 +739,10 @@ own words when they are safe to show. Before you send a change again, read
 
 ## Build with an agent
 
-The [Developer MCP server](mcp.html) lets a coding agent (Claude Code, Codex,
+The [Developer MCP server](https://api.integrationengine.ca/console/developer-docs/mcp.html) lets a coding agent (Claude Code, Codex,
 Cursor and others) build and debug this integration with you, on sandbox
 (staging) and production. See
-[Build a PBX integration](mcp.html#build-a-pbx-integration) for the steps.
+[Build a PBX integration](https://api.integrationengine.ca/console/developer-docs/mcp.html#build-a-pbx-integration) for the steps.
 
 - **Plan.** `list_telephony_operations` lists every operation with its path,
   the PBX products that support it, the switches it needs and whether it is

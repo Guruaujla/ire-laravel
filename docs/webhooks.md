@@ -13,10 +13,10 @@ retries and duplicates behave.
 
 Machine-readable versions of everything below:
 
-- the `webhooks` section of the public OpenAPI spec ([openapi.json](https://docs.integrationengine.ca/openapi.json),
-  shown under **Webhooks** in the [API reference](https://docs.integrationengine.ca/reference.html)), with one
+- the `webhooks` section of the public OpenAPI spec ([openapi.json](https://api.integrationengine.ca/v1/openapi.json),
+  shown under **Webhooks** in the [API reference](https://api.integrationengine.ca/console/developer-docs/reference.html)), with one
   entry per event type and a JSON Schema for each body;
-- [outbound-webhook-signing.json](https://docs.integrationengine.ca/outbound-webhook-signing.json): real
+- [outbound-webhook-signing.json](https://api.integrationengine.ca/console/developer-docs/outbound-webhook-signing.json): real
   deliveries signed with a fake key, for testing your verifier.
 
 ## Add a webhook
@@ -36,18 +36,20 @@ Owners add webhooks on the app page in the Console (**Webhooks**):
   list you ticked; it cannot register a webhook with no filter, and **Add** stays
   disabled until at least one event is ticked. Ticked by default:
   `sync_job.completed`, `sync_job.dead_lettered`, `sync_job.resolved` and
-  `accounting.document.status_changed`. `quickbooks.transaction.status_changed`
-  the three opt-in [connection events](#connection) (`connection.connected`,
-  `connection.reconnect_required`, `connection.disconnected`) and the opt-in
-  [`meeting.artifacts_ready`](#meetingartifacts_ready) and the opt-in
-  [`accounting.mapping.ready`](#accountingmappingready) and the opt-in
-  [`connection.health_changed`](#connectionhealth_changed) and
-  [`context.index.ready`](#contextindexready),
-  [`context.record.changed`](#contextrecordchanged),
-  [`context.record.created`](#contextrecordcreated), the opt-in
-  `shipping.*` events (not sent yet) and the five
-  [`email.*` events](#email) are offered but not
-  ticked. The reserved `sync_job.failed` is not offered.
+  `accounting.document.status_changed`. Offered but not ticked:
+  - [`quickbooks.transaction.status_changed`](#quickbookstransactionstatus_changed);
+  - the [connection events](#connection) `connection.connected`,
+    `connection.reconnect_required` and `connection.disconnected`, and
+    [`connection.health_changed`](#connectionhealth_changed);
+  - [`meeting.artifacts_ready`](#meetingartifacts_ready) and
+    [`accounting.mapping.ready`](#accountingmappingready);
+  - [`context.index.ready`](#contextindexready),
+    [`context.record.changed`](#contextrecordchanged) and
+    [`context.record.created`](#contextrecordcreated);
+  - the [`shipping.*` events](#shipping) (not sent yet) and the five
+    [`email.*` events](#email).
+
+  The reserved `sync_job.failed` is not offered.
 
 A webhook with **no filter** (every event type except the explicit-only ones,
 below) is never created by the Console's form. It exists only when it was
@@ -264,7 +266,7 @@ bytes.
 | `connection_id` | string | The connection the job ran on. |
 | `provider_key` | string | For example `quickbooks`. |
 | `external_object_id` | string or null | The provider's id, when the job linked one. Often null: read ids from the job's `result`. |
-| `attempt_count` | integer | Job attempts, not webhook attempts. |
+| `attempt_count` | integer | Job attempts that failed and were retried: `0` when the job ended on its first attempt. Not webhook attempts. For how often it ran, read `attempts_made` on `GET /v1/sync-jobs/{id}`. |
 | `last_error_code` | string or null | The job's error code (see [below](#error-code-of-a-finished-job)). No free-text error message is ever sent. |
 | `recovery` | string or null | What to do about a job that ended without success (see [below](#what-to-do-about-a-failed-job)). `null` for a job that succeeded or was resolved. |
 | `created_at` | ISO-8601 UTC | When the job was created. |
@@ -282,7 +284,8 @@ or build one, and read `data.sync_job.id` for the job.
 calendar, context, email, meetings and telephony codes that only a finished job
 carries are listed with their cause, what to do and a `decision` in the API
 reference ("Errors of a finished job") and, machine-readable, in the OpenAPI
-file's `x-ir-job-error-codes`.
+file's `x-ir-job-error-codes`. The codes of jobs sent to the QuickBooks and Xero
+operations themselves, each with a `decision`, are in `x-ir-stored-job-codes`.
 
 A family's own API can answer with another code for the same failure. For
 example, a calendar write stored as `calendar.account_mismatch` reads as
@@ -667,7 +670,7 @@ or not for sales): fix the rate in Xero, then resend.
 
 ### `context.index.ready`
 
-Live for QuickBooks. The first `POST /v1/context/lookups` for a connection
+Live for QuickBooks and Xero. The first `POST /v1/context/lookups` for a connection
 starts building its customer index and answers `index_not_ready` until the
 build finishes. This event says the build finished: lookups for that
 connection now answer from the index (schema `ContextIndexReadyWebhookPayload`).
@@ -1080,7 +1083,7 @@ copies only for logging.
 ## Verify the signature
 
 It is the same HMAC scheme your backend uses to call the runtime
-([signing contract](https://docs.integrationengine.ca/index.html#authentication-hmac-signed-requests)), with the
+([signing contract](https://api.integrationengine.ca/console/developer-docs/index.html#authentication-hmac-signed-requests)), with the
 roles reversed: the runtime signs with the webhook secret, and you verify.
 
 ```
@@ -1157,10 +1160,11 @@ events; see the
 
 ### Test your verifier
 
-[outbound-webhook-signing.json](https://docs.integrationengine.ca/outbound-webhook-signing.json) holds deliveries
+[outbound-webhook-signing.json](https://api.integrationengine.ca/console/developer-docs/outbound-webhook-signing.json) holds deliveries
 generated from the runtime's own delivery code with a fake secret (bytes
-`0..31`): one per event family, one with a percent-encoded path and query
-string, one to a URL with no path, and one with multi-byte UTF-8 in the body.
+`0..31`): job, QuickBooks transaction and accounting document events, one with a
+percent-encoded path and query string, one to a URL with no path, and one with
+multi-byte UTF-8 in the body. Every other event is signed the same way.
 Each vector has the URL, every header as sent, the body, its SHA-256, the
 canonical payload and the signature. Your verifier must accept each one when
 its clock reads the vector's `timestamp`.

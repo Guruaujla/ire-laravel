@@ -26,7 +26,9 @@ details. They never carry provider ids.
    `POST /v1/connections/connect-session` and that `provider_key`.
 4. `GET /v1/meetings/providers?tenant_id=…` returns each meeting provider's
    capabilities and the tenant's active meeting `connections`. Store the
-   `connection_id` the tenant chose.
+   `connection_id` the tenant chose. The account's email address is in
+   `provider_account_name` here; `GET /v1/connections` leaves it `null` for
+   meeting connections.
 5. Create the meeting and store `meeting_ref` and `meeting.join_url`.
 
 To disconnect a meeting connection, send
@@ -56,7 +58,9 @@ operations switched on for your app now. An operation listed in
 is set up for your app and `meeting.create` is switched on.
 
 On create, a detail the provider does not store (for example `title` or the
-times on Google Meet) is accepted and listed in `fields_ignored`. Only an
+times on Google Meet) is accepted and listed in `fields_ignored`. A provider that stores no
+`timezone` does not check it either, so a zone that does not exist is only
+listed there. Only an
 `access` level outside `access_levels` is refused, with
 `422 meetings.capability_unsupported` (the problem names the `field`). On
 update, a field outside `updatable_fields` is refused the same way.
@@ -222,6 +226,8 @@ Only an `active` meeting can be ended. One still being created answers
 `409 meetings.meeting_not_started`: send the same end again in a few seconds, or
 the meeting stays open. Any other answers `409 meetings.meeting_not_active`.
 Both carry `meeting_status`.
+Ending a meeting that was already ended is safe: it answers `200` with the first
+end's job and `existing_meeting: true`, also under a new key.
 
 Once the end finished, `end_result.link_restricted` says whether the provider
 locked the link. When it did not (Google Meet on an account that cannot
@@ -231,7 +237,7 @@ exists at Google is treated as ended.
 
 ### Webhook when a write finishes
 
-Every write is a sync job, so a [webhook](webhooks.html#syncjob) that receives
+Every write is a sync job, so a [webhook](webhooks.md#sync_job) that receives
 `sync_job.*` events is told when it ends:
 
 | Write outcome | Event | `data.sync_job` |
@@ -421,8 +427,8 @@ through the API when it is over.
 - An update can change only `access` (a title or time change is refused,
   since Meet stores none). It is in `fields_applied` only when Google's answer
   shows the new access type. A personal Google account refuses
-  `restricted` (the update fails with `meetings.provider_refused`); use
-  `open` or `trusted` there.
+  `restricted`: an update fails with `meetings.provider_refused`, and a create
+  fails the same way and makes no meeting. Use `open` or `trusted` there.
 - `access` is in `fields_applied` only when Google's answer shows it was
   applied; otherwise it is in `fields_ignored`.
 - Ending a meeting ends any call in progress, then sets the space to
@@ -549,7 +555,7 @@ After connecting:
 | 409 `meetings.meeting_ended` | The `external_ref`'s meeting was ended; create with a new `external_ref` |
 | 409 `meetings.request_superseded` | This create or end was never admitted and another write took the meeting; read it, then send again with a new key if still needed |
 | 404 `meetings.meeting_not_found` | Wrong `meeting_ref` or connection |
-| 409 `meetings.meeting_not_active` | Nothing to update or end; on an artifacts read, the create failed |
+| 409 `meetings.meeting_not_active` | Nothing to update or end (read `meeting_status`); on an artifacts read, the create failed |
 | 409 `meetings.update_in_progress` | Another update of this meeting is in flight; retry once it finishes |
 | 409 `meetings.update_superseded` | This update was never sent and another write took the meeting; send it again with a new key |
 | 409 `meetings.account_changed` | The tenant reconnected another account; reconnect the account that created the meeting to update, end or read it |

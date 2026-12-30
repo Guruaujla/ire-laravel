@@ -53,7 +53,8 @@ To disconnect a person's calendar, send
 `POST /v1/connections/{id}/disconnect` with `provider_key` `google-calendar`
 and the connection's `provider_account_id`. `GET /v1/calendar/providers`
 lists every calendar connection with its `status` and `provider_account_id`,
-including ones that need a reconnect; store the value when the person
+including ones that need a reconnect (`provider_account_name` is `null`: the
+permissions asked for do not include the address); store the value when the person
 connects so a retried disconnect does not depend on it. The runtime
 deletes its tokens; it never revokes the person's Google consent, because the
 same Google account may be connected through another app.
@@ -150,7 +151,7 @@ GET /v1/calendar/connections/{connection_id}/events?tenant_id=…
 | Query | Meaning |
 |---|---|
 | `calendar_id` | A `calendar_id` from `.../calendars`; default `primary` (the person's own) |
-| `from`, `to` | RFC 3339 with an offset; `from` inclusive, `to` exclusive, at most 366 days apart |
+| `from`, `to` | Both required. RFC 3339 with an offset; `from` inclusive, `to` exclusive, at most 366 days apart |
 | `mode` | `occurrences` (default): each occurrence of a repeating event is its own item, in start order. `series`: each series once with its `recurrence` lines, plus its changed or cancelled occurrences |
 | `page_size` | 1 to `max_page_size` (250 for Google); default 100 |
 | `limit` | The page size under the name the other APIs use, 1 to 100; default 100. `page_size` keeps working; send one of them |
@@ -307,7 +308,8 @@ for the provider: `200` when the operation finished (check `status` and
 yet final); a finished job never ends with them.
 
 The runtime never sends a write again by itself: one job makes one provider
-call. When a job failed, send the write again with a new `idempotency_key`.
+call, and `POST /v1/sync-jobs/{id}/replay` refuses calendar jobs
+(`409 sync_job.not_replayable`). When a job failed, send the write again with a new `idempotency_key`.
 That is safe for every write:
 
 - A throttle or usage limit (HTTP 429, or a 403 rate-limit or daily-limit
@@ -340,7 +342,7 @@ One write per event runs at a time; another write meanwhile is
 
 ### Webhook when a write finishes
 
-Every write is a sync job, so a [webhook](webhooks.html#syncjob) that receives
+Every write is a sync job, so a [webhook](webhooks.md#sync_job) that receives
 `sync_job.*` events is told when it ends:
 
 | Write outcome | Event | `data.sync_job` |
@@ -435,7 +437,7 @@ Switch on `code`, never on the title.
 | 403 | `calendar.insufficient_scopes` | The person did not allow calendar access on the consent screen: ask them to reconnect and allow it |
 | 403 | `calendar.operation_disabled` | The read is switched off; ask the runtime operator |
 | 403 | `calendar.provider_not_configured` | The provider is not set up or is switched off for your app; ask the runtime operator |
-| 404 | `calendar.connection_not_found` | Use a `connection_id` from `GET /v1/calendar/providers` |
+| 404 | `calendar.connection_not_found` | Use a `connection_id` from `GET /v1/calendar/providers`. A connection whose person never finished consent answers this too: send them through connect-session again |
 | 404 | `calendar.calendar_not_found` | The person has no such calendar, or cannot see it |
 | 404 | `calendar.event_not_found` | No event with this `external_ref` was written on this connection |
 | 404 | `calendar.operation_not_found` | Check the `job_id` a write returned |

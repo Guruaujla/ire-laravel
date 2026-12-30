@@ -2,7 +2,7 @@
 
 Laravel package for the Integration Runtime. It wraps the PHP SDK
 (`ezee/integration-runtime-sdk`) so a Laravel ERP or communication app can sync
-with its accounting provider (QuickBooks today) with very little code:
+with its accounting provider (QuickBooks or Xero) with very little code:
 
 - configuration from `.env`, with signed requests set up for you
 - `IntegrationRuntime::accounting()`: provider-neutral accounting writes, reads and onboarding
@@ -237,22 +237,3 @@ mapping: [`docs/accounting-operations.md`](docs/accounting-operations.md) "Error
 | `integration-runtime:check [--tenant=]` | Health, signing and tenant-scope reads. Never writes. |
 | `integration-runtime:job {tenant} {job}` | Prints one job. |
 | `integration-runtime:agent-rules [--force]` | Writes `.claude/skills/accounting-integration-runtime/SKILL.md` and a marked section in `AGENTS.md`. Removes the copy versions up to 1.3.0 wrote under `.claude/skills/quickbooks-integration-runtime/`. |
-
-## Publishing
-
-`.github/workflows/sdk-php-split.yml` mirrors `sdks/php` to `ire-php-sdk` and
-`sdks/laravel` to `ire-laravel` on a `php-sdk-v*` tag of the runtime repository.
-Tag `php-sdk-v1.2.0` publishes `v1.2.0` in both. First join the changelog entries
-(`sdks/changelog.d/README.md` in the runtime repository). Never edit the mirrors
-directly; the next split overwrites their `main`.
-
-## Development
-
-Develop in the runtime repository, not the `ire-laravel` mirror: the package
-resolves the SDK from `../php` through a path repository.
-
-```bash
-composer install   # uses ../php through a path repository
-composer test
-composer lint
-```

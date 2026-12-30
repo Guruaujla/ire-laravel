@@ -1388,3 +1388,14 @@ made; each reached production with the next release after it.
   `connection.health_changed` constants.
 - [Context API](context.html): the TypeScript and Python SDKs (merged, not yet
   published) get a `Context` client.
+- [Accounting API](accounting-operations.html) (QuickBooks): three reads give a
+  clear answer where they used to say "try again".
+  - `GET …/documents/{invoice|payment|prepayment}/{erp_id}` of a document that
+    QuickBooks no longer has is `410 accounting.document_deleted`, like the PDF
+    and online-link reads. It was `503 accounting.provider_unavailable` every
+    time.
+  - Looking up or binding a QuickBooks record by an id that does not exist says
+    that it was not found, and repeating it no longer pauses the connection.
+  - A prepayment that was partly refunded can be read. In the QuickBooks status
+    read and [webhook](webhooks.html#quickbookstransactionstatus_changed) the
+    refunded part is the new optional field `other_linked_minor`.

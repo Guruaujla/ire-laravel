@@ -1019,6 +1019,9 @@ Other reads:
   before results carried `tax_lines`. For Xero this read makes one more Xero
   call (the tax rates). Whenever `tax_lines` is left out of a result or is
   `null` on a read, the runtime records why (`accounting.tax_lines.omitted`).
+  A QuickBooks document that QuickBooks no longer has is
+  `410 accounting.document_deleted`, whoever deleted it. In Xero a voided
+  invoice or a deleted payment can still be read and answers its `status`.
 - `GET …/documents/invoice/{erp_id}/online-link?tenant_id=…` returns the
   customer's online view-and-pay link of an invoice the runtime wrote
   (`provider_key`, `erp_id`, `provider_id`, `url`): QuickBooks `InvoiceLink`,
@@ -1320,7 +1323,7 @@ same list per customer under **Stuck writes**.
 | `accounting.mapping_missing` (409) | An ERP customer, item or code has no usable mapping. `mapping_kind`, `mapping_erp_code` and `mapping_state` say what to map; `mapping_state` `inactive` or `drifted` means the mapped provider record was archived, deleted or is no longer usable for the kind. | Map it, then resend the same request. | `fix_setup` |
 | `accounting.record_type_disabled` (409) | The connection's settings exclude this record type. | Turn it on with `PUT …/settings` if it should sync, then resend the same request. | `fix_setup` |
 | `accounting.document_unlinked` (409) | The referenced invoice (or the payment a refund returns) has no verified provider document on this connection. | Create it through the runtime, or link one created through `quickbooks()`, then resend. | `fix_setup` |
-| `accounting.document_deleted` (410) | The provider no longer has the document this connection wrote (it was deleted there). Returned by the online-link and PDF reads. | Treat the document as gone in the provider; do not retry. | `do_not_sync` |
+| `accounting.document_deleted` (410) | The provider no longer has the document this connection wrote (it was deleted there). Returned by the online-link and PDF reads, and for QuickBooks by the document read. | Treat the document as gone in the provider; do not retry. | `do_not_sync` |
 | `accounting.no_accounting_connection`, `accounting.multiple_accounting_connections` (409) | The tenant has no, or several, accounting connections. | Connect one, or disconnect the extra one (`connections()->disconnect()` in the PHP SDK 1.7.0+, with its stored `provider_account_id`); passing `connection_id` does not resolve several. | `fix_setup` |
 | `accounting.connection_exists` (409, from `POST /v1/connections/connect-session`) | The customer already has an active connection to a different accounting provider; `connection_id` and `provider_key` name it. | Disconnect it first (`POST /v1/connections/{id}/disconnect`; `connections()->disconnect()` in the PHP SDK 1.7.0+), then connect the new provider. Its documents stay in the old provider. | `fix_setup` |
 | `accounting.revision_conflict` (409) | The document changed since your revision or before-state. As a job error with `provider_detail` `quickbooks.operator_confirmed_provider_changed`: a write had no confirmed result and support ended it, because the QuickBooks record has changed and does not hold the write as sent; part of it may be there. | Refresh, reconcile with a person, send as a new business event with a new key (and a new id when support ended the write). Never retry it blindly. | `review_and_resubmit` |

@@ -327,6 +327,8 @@ the `transaction` returned by
 `internal_id`, `status`, `sync_token`, `currency`, `total_minor`,
 `balance_minor`, `unapplied_minor`, allocations, `projection_revision` and the
 connection and company ids. Amounts are integer minor units.
+A payment can also carry `other_linked_minor`: the part linked to neither an
+invoice nor a credit memo, such as the check of a refund.
 
 `projection_revision` increases with every change of that transaction. Store it,
 and ignore an event whose revision is not higher than the one you already have.

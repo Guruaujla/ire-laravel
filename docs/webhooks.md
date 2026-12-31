@@ -1226,7 +1226,8 @@ one webhook, the runtime marks that webhook as failing:
 - The developer MCP tool `list_webhooks` returns `failing: true` for it.
 
 A delivery counts when its first 5 attempts have failed, about 15 minutes after
-the first one, or as soon as it is `dead_lettered`.
+the first one, or as soon as it is `dead_lettered`. A failed
+[test event](#send-a-test-event) does not count.
 
 The webhook is **not paused**. New events are still sent and retried as above. The mark clears when your server accepts a delivery,
 a [test event](#send-a-test-event) included. Then

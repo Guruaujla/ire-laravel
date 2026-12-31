@@ -1302,6 +1302,12 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
+- [Webhooks](webhooks.md#failure-codes): a delivery that your server accepted after a failed
+  attempt shows no failure code in the recent deliveries. Today it keeps the code
+  of the failed attempt.
+- A job that fails for good goes straight to `dead_lettered`. Today a read
+  at that very moment, or a calendar, meeting or email request that waits for its
+  job, can show `failed` first.
 - [Accounting API](accounting-operations.md#accounting-operations-reference): a job whose document is, or may
   be, in QuickBooks or Xero fails with `accounting.write_uncertain`, and the
   advice is to stop and reconcile, never to send it again.

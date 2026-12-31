@@ -315,6 +315,13 @@ have one to the number rung and one to the phone, or a second one with
   and ids all match. When one differs, they keep two `call_id` values and `stats`
   counts two calls. Records with `to_number` `s` can do this: their start or
   length is not always that of the first record.
+- On PBXware `answer_time` and `extension` are always `null`, and `direction` is
+  `null` unless you filter by it.
+- `to_number` is `null` when a script of FusionPBX took the call (not in
+  production yet: today it reads `lua`).
+- Times are RFC 3339. The two PBXs write them differently
+  (`2026-12-30T04:34:21+00:00` and `2026-12-30T04:34:21.000Z`), so compare them
+  as times, not as text.
 - With paging, the records of one call can fall on two pages. Read all pages
   before you group.
 - On PBXware the `id` of a record can change when the PBX adds a longer record of
@@ -367,6 +374,8 @@ and a write that has them is refused with `422 telephony.field_not_supported`.
   empty string is refused.
 - The number is 7 to 15 digits, with or without a leading `+`, and is sent as
   you write it. Use the form your carrier expects.
+- A read can show a value that a write refuses, such as a short number set on the
+  PBX itself (`4000`). Leave the field out of an update to keep it.
 - `null` means the extension has no number of its own. The PBX can still use one
   that is set for the whole PBX tenant, which this API does not show.
 
@@ -611,6 +620,14 @@ update, delete and a create of a number already taken each sent its event.
 - PBXware stores an IVR key to a queue and one to a ring group in the same way.
   The API compares the number with the PBX tenant's queues, and answers `queue`
   or `ring_group`.
+- PBXware does not check that an IVR's `greeting` exists: the write completes
+  with a wrong name too. Check the name on the PBXware screen first.
+- PBXware queue names are 1 to 64 letters, digits, `-` and `_`, without spaces,
+  and queue numbers are 3 digits. `max_wait_seconds` is sent to the PBX, but
+  reads answer `null`.
+- A DID or IVR key that goes to something this API has no type for reads
+  `destination: null` (a DID) or `options: null` (a PBXware IVR). A DID without a
+  destination reads `null` too: look at the PBX to tell them apart.
 - PBXware extension passwords are 8 to 128 letters, digits and `% * ! _ -`,
   with at least one upper-case letter, one lower-case letter, one digit and
   one of `% * ! _ -`; e-mails use letters, digits and `. _ % + -`; voicemail
@@ -624,8 +641,9 @@ update, delete and a create of a number already taken each sent its event.
   the PBX (otherwise `422 telephony.validation_failed` with
   `fields=greeting`); on FusionPBX it is a `file_name` from `greetings` or a
   sound path such as `ivr/ivr-welcome.wav`. Neither PBX can clear a greeting
-  through the API. On PBXware a ring group list leaves `greeting` `null`;
-  read one ring group to see it.
+  through the API. On PBXware a ring group list, and the answer to a write,
+  leave `greeting`, `strategy` and `ring_timeout_seconds` `null`; read one ring
+  group to see them.
 
 ## Health notifications
 
@@ -650,6 +668,7 @@ Connecting (`POST /v1/connections/credentials` and the hosted form):
 |---|---|---|
 | 400 | `credentials.invalid_fields` | Send `host` and `api_key` only, and no `environment` |
 | 400 | `credentials.provider_not_supported` | Use `fusionpbx` or `pbxware` |
+| 403 | `authz.provider_not_enabled` | The `provider_key` is unknown or not enabled for your app: check its spelling first |
 | 404 | `connection.not_found` | The `connection_id` to replace does not exist for this tenant |
 | 409 | `credentials.account_mismatch` | The host differs from the connection's: connect it as a new connection, with a new key |
 | 409 | `credentials.connection_exists` | This key or form link already created the connection named in `connection_id`; read it, or send a new idempotency key to connect again |
@@ -676,7 +695,7 @@ Settings, capabilities and reads:
 | 403 | `authz.tenant_mismatch` | The `tenant_id` is not one of your app's tenants |
 | 403 | `telephony.forbidden` | The PBX refused this read for this API key (PBXware "Tenant not allowed" too; was `502 telephony.provider_error`) |
 | 404 | `connection.not_found` | No such PBX connection for this tenant |
-| 404 | `telephony.not_found` | No such PBX tenant or resource on the server |
+| 404 | `telephony.not_found` | No such PBX tenant or resource on the server. Read the PBX tenant first to see which of the two is missing |
 | 409 | `telephony.connection_not_active` | The connection is not connected, or its key changed during the read: reconnect it, or retry |
 | 409 | `telephony.version_probed` | The server reports its own version; it cannot be set |
 | 409 | `telephony.settings_conflict` | The connection's key changed while the change ran; retry |
@@ -699,7 +718,7 @@ Writes (refused before anything is sent):
 | 403 | `telephony.operation_disabled` | This write is switched off by the runtime |
 | 409, on `/workflows/...` 422 | `telephony.idempotency_conflict` | The key was used for another request; use a new key |
 | 409 | `telephony.request_superseded` | A retry of this key replaced the request; send the same request again |
-| 415 | `telephony.json_required` | Send the body with `Content-Type: application/json` |
+| 415 | `telephony.json_required` | Send the body with `Content-Type: application/json`. When the operation has required fields, a body without it answers `400 request.validation_failed` instead |
 | 422 | `telephony.field_not_supported` | Leave out the fields in `fields` (`keys`: the PBXware IVR keys to keep) |
 | 422 | `telephony.validation_failed` | Fix the fields in `fields`: this PBX requires them or refuses their value |
 | 422 | `telephony.capability_not_supported` | This connection cannot do the write (`reason`, `missing`) |

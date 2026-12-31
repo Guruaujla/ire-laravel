@@ -1501,6 +1501,14 @@ Jobs, webhooks and tools:
   if you call it on every connect; use your stored `tenant_id` instead. The
   name check was never a security boundary: only the external id decides which
   customer it is. The old refusal stays available as an option.
+- [Telephony API](telephony.md): a write that the PBX refuses because of what you
+  sent, such as a number that is taken, says to fix the cause first. Today it says
+  to send it again with a new key, which is refused again.
+- [Telephony API](telephony.md#pbx-differences) (PBXware): `field_rules` also names
+  the rules for extension e-mail and voicemail PIN, queue name, number and agents,
+  and the IVR greeting.
+- [Telephony API](telephony.md#calls-records-and-times) (FusionPBX): `to_number` of
+  a call that a PBX script took is `null`. Today it reads `lua`.
 - TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. They gain
   `Calendar` and `Meetings`. The new `telephony.*` and calendar decisions and

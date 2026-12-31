@@ -1,6 +1,6 @@
 {
     "name": "ezee/laravel-integration-runtime",
-    "description": "Laravel integration for the Integration Runtime: signed client, provider-neutral accounting (QuickBooks today), verified completion webhooks as Laravel events, and queued job polling.",
+    "description": "Laravel integration for the Integration Runtime: signed client, provider-neutral accounting (QuickBooks and Xero), verified completion webhooks as Laravel events, and queued job polling.",
     "type": "library",
     "license": "proprietary",
     "keywords": [

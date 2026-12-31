@@ -18,15 +18,40 @@ What UPS takes today:
 
 - Shipments from Canada, to Canada or the United States.
 - Labels as PDF (`4x6`, `letter`) or ZPL (`4x6`).
-- To the United States, a `phone` on both addresses. Rates do not check this.
+- To the United States, a `phone` on both addresses.
 - One reference of your own on a shipment (`max_references`).
-- At most 35 characters in a street line. Rates check this for `ship_to` only.
+- At most 35 characters in a `name`, a `company`, a street line and a reference,
+  and 30 in a `city`. An item's `description` fills at most 3 lines of 35.
+- [Letters that UPS can print](#letters-that-ups-can-print).
 - No return labels, no return address, and no `insurance` option: put a
   `declared_value` on each parcel instead.
 
 A field the carrier cannot take is refused by name (`shipping.unsupported_field`
-or `shipping.invalid_field`) before the carrier is called. Nothing is dropped or
-shortened.
+or `shipping.invalid_field`) before the carrier is called. Nothing is shortened.
+Rates check the addresses and `customs` as creating the shipment does, but do not
+refuse a missing `phone` or missing `customs`.
+
+### Letters that UPS can print
+
+UPS sells a label for any text, and then prints an empty box or a `?` for a letter
+it does not have. So the runtime refuses such text with `shipping.invalid_field`
+before the label is bought. The `title` names the field and the character's code,
+for example `U+738B`.
+
+| Printed on | Letters |
+|---|---|
+| PDF label | Latin letters with any accent (French, Polish, Vietnamese and so on), Greek and Cyrillic |
+| ZPL label | Western European letters as they are (`é`, `ü`, `ñ`). Other European accents print as the plain letter: `Łukasz` prints as `LUKASZ`. Not Vietnamese, Greek or Cyrillic |
+| Customs invoice to the United States | Western and Central European letters, some as the plain letter. Checked for both addresses and the item descriptions, on top of the label |
+
+- Chinese, Japanese, Korean, Arabic, Hebrew and Indian letters and emoji are always
+  refused. Send the name in Latin letters.
+- Rates do not know the label format yet. They check against the PDF label.
+- Curly quotes and long dashes are printed as `'`, `"` and `-`. Invisible characters
+  are left out.
+- `external_ref` is printed as "Invoice No" on the customs invoice. When it is longer
+  than 35 characters or cannot be printed, the invoice carries the runtime's own
+  reference instead.
 
 ## Steps
 
@@ -185,6 +210,11 @@ $shipment = $shipping->createShipment($tenantId, 'order-1042-label-1', $details 
 if (!Shipping::isSettled($shipment)) {
     $shipment = $shipping->waitFor($tenantId, $shipment['id']);
 }
+// PHP 1.22.0 does not wait for the files: read again until they are ready.
+for ($try = 0; $try < 10 && $shipment['label_status'] === 'pending'; $try++) {
+    sleep(1);
+    $shipment = $shipping->shipment($tenantId, $shipment['id']);
+}
 foreach ($shipment['documents'] as $document) {
     if ($document['status'] === 'stored') {
         $file = (string) $shipping->downloadDocument($tenantId, $shipment['id'], $document['id'])->getBody();
@@ -241,8 +271,8 @@ for document in shipment["documents"]:
 ```
 
 `isSettled()` is true once the carrier has answered and the files are ready or
-lost. In PHP 1.22.0 it does not look at the files: when `waitFor()` returns with
-`label_status: pending`, read the shipment again a second later.
+lost. In PHP 1.22.0 it does not look at the files, so the PHP sample reads the
+shipment again while `label_status` is `pending`.
 
 ### A lost answer
 
@@ -356,9 +386,9 @@ by accident. The reason in words is the problem's `title`:
 
 | Code | Decision | What to do |
 |---|---|---|
-| `shipping.invalid_field` | `fix_request` | Fix the field the message names. The carrier was not called |
+| `shipping.invalid_field` | `fix_request` | Fix the field that the problem's `title` names (in `errors[]` of rates: its `message`). The carrier was not called |
 | `shipping.unsupported_field` | `fix_request` | Leave the named field out: this carrier cannot take it |
-| `shipping.carrier_refused` | `fix_request` | The message holds the carrier's own words. Fix the request; a shipment needs a new `idempotency_key` |
+| `shipping.carrier_refused` | `fix_request` | The problem's `title`, or the shipment's `error.message`, holds the carrier's own words. Fix the request; a shipment needs a new `idempotency_key` |
 | `shipping.account_mismatch` | `fix_request` | Leave `shipper_account` out, or name the connection's own account |
 | `shipping.connection_not_found` | `fix_request` | Use one of the tenant's own carrier connections |
 | `shipping.shipment_not_found` | `fix_request` | Check the shipment id and the tenant |
@@ -382,7 +412,7 @@ by accident. The reason in words is the problem's `title`:
 | `shipping.void_uncertain` | `review_and_resubmit` | Void it again with a new key |
 | `shipping.create_uncertain`, `shipping.answer_unconfirmed` | `stop_and_reconcile` | See [A lost answer](#a-lost-answer) |
 | `shipping.retry_of_not_retryable` | `stop_and_reconcile` | `retry_of` must name an `uncertain` shipment of this connection. Read it: its label may exist now |
-| `shipping.already_retried` | `stop_and_reconcile` | It was shipped again already. Read the shipment the message names |
+| `shipping.already_retried` | `stop_and_reconcile` | It was shipped again already. Read the shipment that the problem's `title` names |
 | `shipping.document_purged`, `shipping.document_unavailable` | `do_not_sync` | The file will not come back. Use your own copy, or the carrier's site |
 | `shipping.provider_unavailable`, `shipping.operation_disabled` | `ask_operator` | This carrier or action is switched off for your app |
 | `shipping.platform_refused` | `ask_operator` | The carrier refused our access, not the customer's. Reconnecting does not help |

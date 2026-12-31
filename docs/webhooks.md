@@ -63,7 +63,11 @@ shipping.shipment.voided, shipping.shipment.void_uncertain, shipping.shipment.vo
 shipping.shipment.duplicate_found, shipping.tracking.updated,
 email.message.received, email.message.updated, email.message.removed, email.sync.reset, email.sync.lost".
 
-An app can have up to 5 webhooks that are active or paused. The page shows the signing **secret** once, in
+An app can have up to 5 webhooks that are active or paused. One developer can
+add at most 10 webhooks per hour, counted over all their apps and with revoked
+ones, and rotate the same webhook's secret once a minute. Over that, the answer
+is `429 developer.webhook_rate_limited` with `Retry-After`; for a new webhook
+`detail` also says in how many minutes you can add one. The page shows the signing **secret** once, in
 the `.env` block (`INTEGRATION_RUNTIME_WEBHOOK_SECRET`). It is 32 random bytes
 encoded as base64url without padding (43 characters). Store it server-side. It
 cannot be shown again.

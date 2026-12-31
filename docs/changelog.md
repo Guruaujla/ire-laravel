@@ -1492,6 +1492,11 @@ Jobs, webhooks and tools:
 
 ## Coming next (not in production yet)
 
+- `PUT /v1/tenants/name` refuses a name with no visible character, such as only
+  a zero-width space, with `400`. Today such a name is stored.
+- [Webhooks](webhooks.md#add-a-webhook): `429 developer.webhook_rate_limited`, at
+  most 10 new webhooks per developer per hour, has `Retry-After` and says in how
+  many minutes you can add one. Developer MCP: `explain_error` knows the code.
 - `POST /v1/sync-jobs/{id}/replay` of a completed calendar, meeting, email,
   shipping, telephony or Xero refund job says that the job completed and there is
   nothing to send again. Today the title can say to send it again. The status and

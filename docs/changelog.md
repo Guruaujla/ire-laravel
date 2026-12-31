@@ -15,6 +15,196 @@ whenever you start new integration work, and before each of your own
 releases. Sections dated before 2026-12-01 are grouped by the day a change was
 made; each reached production with the next release after it.
 
+## 2026-12-31: production release
+
+Check these first; they change what your code may already read:
+
+- [Telephony API](telephony.md#calls-records-and-times), PBXware call records:
+  - **Changed meaning:** `duration_seconds` is talk time, as it is on
+    FusionPBX. Before, it included ringing. The totals and averages of `stats`
+    follow. FusionPBX values did not change.
+  - **Changed ids:** each record has its own `id`. Before, the records of one
+    call shared one. The main record of a call keeps the id it had.
+  - **Changed counts:** `stats` counts calls. Before, it counted records, so a
+    call with several records counted more than once, and so could its talk time.
+- [Accounting API](accounting-operations.md#accounting-operations-reference): a job whose document is, or may
+  be, in QuickBooks or Xero fails with `accounting.write_uncertain`, and the
+  advice is to stop and reconcile, never to send it again.
+  - A QuickBooks invoice, refund, credit memo, payment or invoice change that was
+    written but differs from what was sent. Before, an invoice answered
+    `accounting.tax_mismatch` and the others `accounting.provider_refused`, which
+    read as if nothing was saved. `candidate_provider_id` names the document and
+    `message` says what differs.
+  - A payment, refund or other new QuickBooks document whose answer was lost and
+    whose automatic retry was then refused, for example because the payment had
+    already lowered the invoice's balance. Before, it could answer
+    `accounting.revision_conflict`.
+  - A fault of the provider or of our own service after the write was sent.
+    Before, it answered `accounting.provider_refused`. When nothing was sent, it
+    still does.
+  - A tax mismatch found before the write is still `accounting.tax_mismatch`.
+- [Accounting API](accounting-operations.md#accounting-operations-reference) and
+  `POST /v1/operations/execute`: a date that does not exist, such as
+  `2026-13-40`, is refused with `400 request.validation_failed` and nothing is
+  written. Before, it was accepted with `202`, and QuickBooks could create the
+  document under another date while the job reported a failure. Real dates are
+  not affected.
+- [Calendar](calendar.md#calendar-api) and [Email](email.md#read-a-mailbox) reads: a time
+  filter with a date that does not exist (30 February) is refused with `400`.
+  Before, it was read as a day in March.
+- The job list refuses a `cursor` it did not return with
+  `400 request.validation_failed`. Before, it answered the first page again,
+  which could make a loop endless.
+
+Accounting:
+
+- [Accounting API](accounting-operations.md#accounting-operations-reference): spaces around a document number, a
+  payment reference or a line description are removed before the document is
+  written. Before, QuickBooks saved such a document without them and the job
+  failed.
+- [Prepayments](accounting-operations.md#accounting-operations-reference) (QuickBooks and Xero): applying a
+  prepayment again under an application id that was already unapplied is refused
+  with `409 accounting.document_exists`. Before, it answered `completed` and
+  applied nothing. Send a new application id.
+- [Accounting API](accounting-operations.md#accounting-operations-reference) (QuickBooks):
+  - Deleting an invoice you voided through this API is `409 accounting.unsupported_change`. Before, it was
+    `accounting.invalid_input` or `accounting.revision_conflict`.
+  - A tax code match answers `429` or `503` when QuickBooks did not give the list
+    it needs. Before, it could answer `none`, as if no such code existed.
+  - A prepayment you voided reads `voided` at once. Before, it could read
+    `active` until QuickBooks sent its notification.
+  - A second invoice create under a used `erp_id` with other content says so in
+    the job's `message`.
+- [Accounting API](accounting-operations.md#accounting-operations-reference) (QuickBooks): three reads give a
+  clear answer where they used to say "try again".
+  - `GET …/documents/{invoice|payment|prepayment}/{erp_id}` of a document that
+    QuickBooks no longer has is `410 accounting.document_deleted`, like the PDF
+    and online-link reads. It was `503 accounting.provider_unavailable` every
+    time.
+  - Looking up or binding a QuickBooks record by an id that does not exist says
+    that it was not found, and repeating it no longer pauses the connection.
+  - A prepayment that was partly refunded can be read. In the QuickBooks status
+    read and [webhook](webhooks.md#quickbookstransactionstatus_changed) the
+    refunded part is the new optional field `other_linked_minor`.
+- [Accounting API](accounting-operations.md#updating-a-paid-invoice) (Xero): a
+  due date or line description change now also works on an invoice whose payment,
+  credit or refund was written through this API. It always ended
+  `accounting.revision_conflict` before.
+- [Accounting API](accounting-operations.md#errors) (Xero), clearer refusals:
+  - An `accounting.invoice.create` with other content under an `erp_id` that is
+    already written ends `accounting.document_exists` and names the invoice in
+    `candidate_provider_id`.
+  - A customer or item upsert refused with `accounting.mapping_conflict` says
+    which record holds it (`reason`, `bound_erp_id`).
+  - `tax_rounding` `per_rate` and `remainder` are refused with `reason`
+    `provider_unsupported`, as the capabilities say.
+- [Activity log](accounting-erp-screens.md#erp-screens-for-accounting): a finished operation has
+  `document.provider_id`, and prepayment and credit application lines are worded
+  correctly. A document that was saved with other details than were sent says so,
+  with its `provider_id`.
+
+Telephony:
+
+- [Telephony API](telephony.md#calls-records-and-times): call records have a new
+  `call_id`, the same on all records of a call (`null` on FusionPBX), and
+  `ring_seconds`, the time before the answer. On PBXware the `extension` filter
+  also returns the calls that the extension made with another caller ID. Before,
+  they were missing.
+- [Telephony API](telephony.md#caller-id-in-call-records): call records gain
+  `caller_id_number` and `caller_id_name` (the outside number an outbound call
+  went out with), `dialed_number`, `sip_call_id` and `hangup_cause`. PBXware
+  reports only the first two.
+- [Telephony API](telephony.md#default-caller-id-of-an-extension) (FusionPBX):
+  extensions gain `caller_id_number` and `caller_id_name`, the default caller ID
+  of their outbound calls. You can read, set and clear them.
+- [Telephony API](telephony.md#reads) (PBXware): call records filtered by
+  `direction` work when you also send `extension`. Before, this filter always
+  failed. Without `extension` the answer is a clear
+  `422 telephony.validation_failed`.
+- [Telephony API](telephony.md#pbx-differences) (PBXware): an IVR key that goes
+  to a queue reads `queue`. Before, it read `ring_group`. An IVR name with an
+  accented letter, a hyphen or other punctuation is refused before the write, and
+  `field_rules` names the rule. Before, the PBX refused it.
+- [Telephony API](telephony.md) (PBXware): when the PBX refuses a new name or
+  number of an IVR, a DID or a ring group, the request ends at once with the PBX's
+  message. Before, it could stay in `processing` for more than a minute and end as
+  `telephony.write_not_applied` without a reason.
+
+Customers and connecting:
+
+- New `PUT /v1/tenants/name` changes the stored name of a customer. Its ids,
+  connections and jobs stay as they are. A blank name is refused. Developer MCP:
+  `rename_customer`.
+- Connecting an accounting provider: a customer who left one provider's sign-in
+  unfinished can start the other one at once. The unfinished one ends with the
+  new `reason` `session_replaced`. Before, `accounting.connection_exists`
+  blocked the other provider for 17 minutes.
+- [Accounting API](accounting-operations.md#errors): a connect refused with
+  `accounting.connection_exists` only because a sign-in at the other provider is
+  still running has the new `reason` `sign_in_in_progress`, and its advice is to
+  send the same request again (`retry_same_request`). It was `fix_setup`.
+- Connecting any provider: a person who opens a sign-in link that no longer
+  works sees a short page that says what to do, not JSON. The status is still
+  `410`, and a caller that does not accept HTML still gets the problem.
+- `GET /v1/providers` says `enabled: false` for a provider that cannot be
+  connected in that environment, such as Microsoft Teams.
+- `503 connect.provider_not_configured` carries `decision` `ask_operator`
+  and `retryable` false. It carried neither, and the SDKs decided
+  `stop_and_reconcile`, although no connect session was created.
+
+Meetings, email and Context:
+
+- [Meetings API](meetings.md#errors): ending or updating a meeting that is
+  still being created answers `409 meetings.meeting_not_started`, and sending
+  the same request again works once the create is done. It was
+  `meeting_not_active`, which reads as "nothing to end". Listing the meetings of
+  an id that is not a meeting connection is `404
+  meetings.connection_not_found`, not an empty list.
+- [Email API](email.md#errors): a refused send says what was wrong when we can
+  tell (a recipient, the conversation, the size), and the new optional field
+  `error.provider_error_code` has the provider's own error word.
+- [Context API](context.md#context-api):
+  - While the accounting system does not answer, a lookup that has no index yet
+    says `provider_unavailable`. When the accounting system refuses the
+    connection, it says `reconnect_required`. Both said `index_not_ready`, with
+    no end. The capabilities read gives the same reasons.
+  - When the accounting system refuses the connection, reading a summary and
+    starting a watch say `409 context.reconnect_required` too. They said "try
+    again" (`503`) or "the index is not ready". The runtime also stops asking
+    that system every few minutes: it tries once an hour, and right after a
+    reconnect.
+  - The `sequence` of a summary no longer goes down when the summary turns
+    `stale`.
+  - A PBX or carrier connection id is a `404`, not a `500`, also in the
+    capabilities and settings reads of the Accounting API.
+
+Jobs, webhooks and tools:
+
+- A job that fails for good goes straight to `dead_lettered`. Before, a read
+  at that very moment, or a calendar, meeting or email request that waits for its
+  job, could show `failed` first.
+- `POST /v1/sync-jobs/{id}/replay`: a second replay of the same job returns the
+  first replacement job, unless that one failed. Before, two quick replays could
+  run two jobs; the record was written once either way. The answer also has a
+  `polling_url`. A replay that arrives while the first one is starting gets
+  `202` with that job too, not `409`.
+- `POST /v1/operations/execute`: the answer has `idempotent_replay`. When it is
+  true, the key already had a job, which may have finished or failed: read
+  `polling_url` for its state.
+- `GET /v1/sync-jobs/{id}` and the job list gain `attempts_made`, how often a
+  job ran. `attempt_count` counts only attempts that failed and were retried.
+- [Webhooks](webhooks.md#failure-codes): a delivery that your server accepted after a failed
+  attempt shows no failure code in the recent deliveries. Before, it kept the
+  code of the failed attempt. Deliveries show how often each was sent, starting
+  at 1.
+- In the API file, the patterns of an event's `description` and `location` and
+  of PBX `domain` fields accept ordinary text. The codes a finished QuickBooks
+  or Xero job can carry are in `x-ir-stored-job-codes`.
+- Developer MCP: `check_setup` can check a webhook on its own and offers no
+  revoked one; `list_enabled_operations` also lists the calendar, context, email,
+  meetings, telephony and shipping operations; `explain_error` knows the codes
+  of finished jobs and webhook deliveries.
+
 ## 2026-12-29: PHP SDK and Laravel package 1.22.0
 
 - The Laravel package waits 30 seconds for an answer by default instead of 15.
@@ -1302,114 +1492,15 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
-- [Webhooks](webhooks.md#failure-codes): a delivery that your server accepted after a failed
-  attempt shows no failure code in the recent deliveries. Today it keeps the code
-  of the failed attempt.
-- A job that fails for good goes straight to `dead_lettered`. Today a read
-  at that very moment, or a calendar, meeting or email request that waits for its
-  job, can show `failed` first.
-- [Accounting API](accounting-operations.md#accounting-operations-reference): a job whose document is, or may
-  be, in QuickBooks or Xero fails with `accounting.write_uncertain`, and the
-  advice is to stop and reconcile, never to send it again.
-  - A QuickBooks invoice, refund, credit memo, payment or invoice change that was
-    written but differs from what was sent. Today an invoice answers
-    `accounting.tax_mismatch` and the others `accounting.provider_refused`, which
-    reads as if nothing was saved. `candidate_provider_id` names the document and
-    `message` says what differs.
-  - A payment, refund or other new QuickBooks document whose answer was lost and
-    whose automatic retry was then refused, for example because the payment had
-    already lowered the invoice's balance. Today it can answer
-    `accounting.revision_conflict`.
-  - A fault of the provider or of our own service after the write was sent. Today
-    it answers `accounting.provider_refused`. When nothing was sent, it still does.
-  - A tax mismatch found before the write is still `accounting.tax_mismatch`.
-- [Accounting API](accounting-operations.md#accounting-operations-reference): spaces around a document number, a
-  payment reference or a line description are removed before the document is
-  written. Today QuickBooks saves such a document without them and the job fails.
-- `POST /v1/sync-jobs/{id}/replay`: a second replay of the same job returns the
-  first replacement job, unless that one failed. Today two quick replays can run
-  two jobs; the record is written once either way. The answer also has a
-  `polling_url`. A replay that arrives while the first one is starting gets
-  `202` with that job too, not `409`.
-- `POST /v1/operations/execute`: the answer has `idempotent_replay`. When it is
-  true, the key already had a job, which may have finished or failed: read
-  `polling_url` for its state.
-- [Prepayments](accounting-operations.md#accounting-operations-reference) (QuickBooks and Xero): applying a
-  prepayment again under an application id that was already unapplied is refused
-  with `409 accounting.document_exists`. Today it answers `completed` and
-  applies nothing. Send a new application id.
-- [Accounting API](accounting-operations.md#accounting-operations-reference) (QuickBooks):
-  - Deleting an invoice you voided through this API is `409 accounting.unsupported_change`. Today it is
-    `accounting.invalid_input` or `accounting.revision_conflict`.
-  - A tax code match answers `429` or `503` when QuickBooks did not give the list
-    it needs. Today it can answer `none`, as if no such code existed.
-  - A prepayment you voided reads `voided` at once. Today it can read `active`
-    until QuickBooks sends its notification.
-  - A second invoice create under a used `erp_id` with other content says so in
-    the job's `message`.
-- [Activity log](accounting-erp-screens.md#erp-screens-for-accounting): a finished operation has
-  `document.provider_id`, and prepayment and credit application lines are worded
-  correctly. A document that was saved with other details than were sent says so,
-  with its `provider_id`.
-- [Telephony API](telephony.md#calls-records-and-times): call records that you
-  can store and compare across PBXs.
-  - **Changed meaning, PBXware:** `duration_seconds` will be talk time, as it is on
-    FusionPBX. Today it includes ringing. The totals and averages of `stats`
-    follow. FusionPBX values do not change.
-  - **Changed ids, PBXware:** each record gets its own `id`. Today the records of
-    one call share one. The main record of a call keeps the id you have now.
-  - New `call_id`, the same on all records of a call (`null` on FusionPBX), and
-    `ring_seconds`, the time before the answer.
-  - **Changed counts, PBXware:** `stats` counts calls. Today it counts records, so
-    a call with several records counts more than once, and so can its talk time.
-  - PBXware: the `extension` filter also returns the calls that the extension
-    made with another caller ID. Today they are missing.
-- [Telephony API](telephony.md#pbx-differences) (PBXware): an IVR key that goes
-  to a queue reads `queue`. Today it reads `ring_group`. An IVR name with an
-  accented letter, a hyphen or other punctuation is refused before the write, and
-  `field_rules` names the rule. Today the PBX refuses it.
-- [Telephony API](telephony.md) (PBXware): when the PBX refuses a new name or
-  number of an IVR, a DID or a ring group, the request ends at once with the PBX's
-  message. Today it can stay in `processing` for more than a minute and end as
-  `telephony.write_not_applied` without a reason.
-- [Accounting API](accounting-operations.md#accounting-operations-reference) and
-  `POST /v1/operations/execute`: a date that does not exist, such as
-  `2026-13-40`, is refused with `400 request.validation_failed` and nothing is
-  written. Today it is accepted with `202`, and QuickBooks can create the
-  document under another date while the job reports a failure. Real dates are
-  not affected.
-- Fixes from a full test of the developer experience:
-  - `GET /v1/sync-jobs/{id}` and the job list gain `attempts_made`, how often a
-    job ran. `attempt_count` counts only attempts that failed and were retried.
-  - The job list refuses a `cursor` it did not return with
-    `400 request.validation_failed`. Today it answers the first page again, which
-    can make a loop endless.
-  - `GET /v1/providers` says `enabled: false` for a provider that cannot be
-    connected in that environment, such as Microsoft Teams.
-  - In the API file, the patterns of an event's `description` and `location` and
-    of PBX `domain` fields accept ordinary text. The codes a finished QuickBooks
-    or Xero job can carry are in `x-ir-stored-job-codes`.
-  - Developer MCP: `check_setup` can check a webhook on its own and offers no
-    revoked one; `list_enabled_operations` also lists the calendar, context, email,
-    meetings, telephony and shipping operations; `explain_error` knows the codes
-    of finished jobs and webhook deliveries.
-  - Webhook deliveries show how often each was sent, starting at 1.
-  - `503 connect.provider_not_configured` carries `decision` `ask_operator`
-    and `retryable` false. It carried neither, and the SDKs decided
-    `stop_and_reconcile`, although no connect session was created.
-  - PHP SDK 1.23.0: `uploadAttachmentFile()` sends a CSV file as `text/csv`,
-    and the Google Calendar example uses the current Calendar API.
-- [Telephony API](telephony.md#reads) (PBXware): call records filtered by
-  `direction` work when you also send `extension`. Today this filter always
-  fails. Without `extension` the answer will be a clear
-  `422 telephony.validation_failed`.
-- [Telephony API](telephony.md#caller-id-in-call-records): call records gain
-  `caller_id_number` and `caller_id_name` (the outside number an outbound call
-  went out with), `dialed_number`, `sip_call_id` and `hangup_cause`. PBXware
-  reports only the first two. The fields you read today do not change.
-- [Telephony API](telephony.md#default-caller-id-of-an-extension) (FusionPBX):
-  extensions gain `caller_id_number` and `caller_id_name`, the default caller ID
-  of their outbound calls. You can read, set and clear them.
+- PHP SDK and Laravel package 1.23.0: `renameTenant()` for `PUT /v1/tenants/name`,
+  `uploadAttachmentFile()` sends a CSV file as `text/csv`, and the Google Calendar
+  example uses the current Calendar API.
+- SDKs: `registerOrResolveTenant()` returns the same tenant after a customer is
+  renamed, with the stored name and `metadata_matches` false. PHP up to 1.22.0
+  throws `sdk.tenant_metadata_conflict`, so a renamed customer cannot connect
+  if you call it on every connect; use your stored `tenant_id` instead. The
+  name check was never a security boundary: only the external id decides which
+  customer it is. The old refusal stays available as an option.
 - TypeScript and Python SDKs, next release: one set of job end states and
   one answer to "send it again?" for every API's jobs. They gain
   `Calendar` and `Meetings`. The new `telephony.*` and calendar decisions and
@@ -1485,72 +1576,3 @@ made; each reached production with the next release after it.
   `connection.health_changed` constants.
 - [Context API](context.md#context-api): the TypeScript and Python SDKs (merged, not yet
   published) get a `Context` client.
-- [Accounting API](accounting-operations.md#accounting-operations-reference) (QuickBooks): three reads give a
-  clear answer where they used to say "try again".
-  - `GET …/documents/{invoice|payment|prepayment}/{erp_id}` of a document that
-    QuickBooks no longer has is `410 accounting.document_deleted`, like the PDF
-    and online-link reads. It was `503 accounting.provider_unavailable` every
-    time.
-  - Looking up or binding a QuickBooks record by an id that does not exist says
-    that it was not found, and repeating it no longer pauses the connection.
-  - A prepayment that was partly refunded can be read. In the QuickBooks status
-    read and [webhook](webhooks.md#quickbookstransactionstatus_changed) the
-    refunded part is the new optional field `other_linked_minor`.
-- Connecting an accounting provider: a customer who left one provider's sign-in
-  unfinished can start the other one at once. The unfinished one ends with the
-  new `reason` `session_replaced`. Before, `accounting.connection_exists`
-  blocked the other provider for 17 minutes.
-- Connecting any provider: a person who opens a sign-in link that no longer
-  works sees a short page that says what to do, not JSON. The status is still
-  `410`, and a caller that does not accept HTML still gets the problem.
-- SDKs: `registerOrResolveTenant()` returns the same tenant after a customer is
-  renamed, with the stored name and `metadata_matches` false. PHP up to 1.22.0
-  throws `sdk.tenant_metadata_conflict`, so a renamed customer cannot connect
-  if you call it on every connect; use your stored `tenant_id` instead. The
-  name check was never a security boundary: only the external id decides which
-  customer it is. The old refusal stays available as an option.
-- [Accounting API](accounting-operations.md#errors): a connect refused with
-  `accounting.connection_exists` only because a sign-in at the other provider is
-  still running has the new `reason` `sign_in_in_progress`, and its advice is to
-  send the same request again (`retry_same_request`). It was `fix_setup`.
-- New `PUT /v1/tenants/name` changes the stored name of a customer. Its ids,
-  connections and jobs stay as they are. SDKs: `renameTenant()`. Developer MCP:
-  `rename_customer`.
-- [Meetings API](meetings.md#errors): ending or updating a meeting that is
-  still being created answers `409 meetings.meeting_not_started`, and sending
-  the same request again works once the create is done. It was
-  `meeting_not_active`, which reads as "nothing to end". Listing the meetings of
-  an id that is not a meeting connection is `404
-  meetings.connection_not_found`, not an empty list.
-- [Email API](email.md#errors): a refused send says what was wrong when we can
-  tell (a recipient, the conversation, the size), and the new optional field
-  `error.provider_error_code` has the provider's own error word.
-- [Context API](context.md#context-api):
-  - While the accounting system does not answer, a lookup that has no index yet
-    says `provider_unavailable`. When the accounting system refuses the
-    connection, it says `reconnect_required`. Both said `index_not_ready`, with
-    no end. The capabilities read gives the same reasons.
-  - When the accounting system refuses the connection, reading a summary and
-    starting a watch say `409 context.reconnect_required` too. They said "try
-    again" (`503`) or "the index is not ready". The runtime also stops asking
-    that system every few minutes: it tries once an hour, and right after a
-    reconnect.
-  - The `sequence` of a summary no longer goes down when the summary turns
-    `stale`.
-  - A PBX or carrier connection id is a `404`, not a `500`, also in the
-    capabilities and settings reads of the Accounting API.
-- [Calendar](calendar.md#calendar-api) and [Email](email.md#read-a-mailbox) reads: a time
-  filter with a date that does not exist (30 February) is refused with `400`.
-  It was read as a day in March.
-- [Accounting API](accounting-operations.md#updating-a-paid-invoice) (Xero): a
-  due date or line description change now also works on an invoice whose payment,
-  credit or refund was written through this API. It always ended
-  `accounting.revision_conflict` before.
-- [Accounting API](accounting-operations.md#errors) (Xero), clearer refusals:
-  - An `accounting.invoice.create` with other content under an `erp_id` that is
-    already written ends `accounting.document_exists` and names the invoice in
-    `candidate_provider_id`.
-  - A customer or item upsert refused with `accounting.mapping_conflict` says
-    which record holds it (`reason`, `bound_erp_id`).
-  - `tax_rounding` `per_rate` and `remainder` are refused with `reason`
-    `provider_unsupported`, as the capabilities say.

@@ -297,9 +297,6 @@ because an old PBXware id can equal another extension's number.
 
 ### Calls, records and times
 
-The PBXware changes below, `call_id` and `ring_seconds` are not in production
-yet: see [Coming next](changelog.md#coming-next-not-in-production-yet).
-
 One call can have several records: one per leg or retry. On PBXware a call can
 have one to the number rung and one to the phone, or a second one with
 `to_number` `s`, an internal step of the PBX.
@@ -340,8 +337,7 @@ have one to the number rung and one to the phone, or a second one with
 
 ### Caller ID in call records
 
-Five fields of a `cdrs` record. Not in production yet: see
-[Coming next](changelog.md#coming-next-not-in-production-yet).
+Five fields of a `cdrs` record.
 
 | Field | FusionPBX | PBXware |
 |---|---|---|
@@ -366,7 +362,6 @@ Five fields of a `cdrs` record. Not in production yet: see
 An extension has `caller_id_number` and `caller_id_name`: the outside number and
 name its outbound calls go out with. FusionPBX only; on PBXware both read `null`
 and a write that has them is refused with `422 telephony.field_not_supported`.
-Not in production yet.
 
 - Set them when you create or update the extension. Send `null` to clear one; an
   empty string is refused.
@@ -615,7 +610,7 @@ update, delete and a create of a number already taken each sent its event.
   `422 telephony.validation_failed` before anything is sent.
 - PBXware stores an IVR key to a queue and one to a ring group in the same way.
   The API compares the number with the PBX tenant's queues, and answers `queue`
-  or `ring_group` (not in production yet: today both read `ring_group`).
+  or `ring_group`.
 - PBXware extension passwords are 8 to 128 letters, digits and `% * ! _ -`,
   with at least one upper-case letter, one lower-case letter, one digit and
   one of `% * ! _ -`; e-mails use letters, digits and `. _ % + -`; voicemail

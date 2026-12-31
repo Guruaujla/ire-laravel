@@ -97,8 +97,7 @@ problem's `connection_id` and `provider_key` name that connection. Show
 "Disconnect {provider} first". Its documents stay in the old provider.
 
 A customer who left one provider's sign-in unfinished can connect the other one
-at once: the newest choice wins. (Not in production yet, where the unfinished
-sign-in blocks the other provider for 17 minutes.) If they still finish the
+at once: the newest choice wins. If they still finish the
 older sign-in, they come back with `status=failed` and
 `reason=session_replaced`: show "You started connecting {the other provider}
 after this. Finish that one, or start again." (That return carries the `state`

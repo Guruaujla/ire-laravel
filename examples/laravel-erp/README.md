@@ -55,7 +55,8 @@ php artisan integration-runtime:check --tenant=<tenant_id>
    runtime tenant the first time (later it uses the stored `tenant_id`, so a
    renamed workspace still connects), stores a one-time `state`, and redirects to the provider.
 2. `/accounting/return` checks `state`. It then reads the connection, stores
-   `connection_id` only when the status is `connected`.
+   `connection_id` only when the status is `connected`. A failed sign-in, or an
+   older one that a newer start replaced, goes back with a message.
 3. Onboarding: `POST /accounting/records/customer/match` with
    `{"records": [{"erp_id": "C-1", "name": "…", "email": "…"}]}` proposes
    matches; a person confirms them and `POST /accounting/records/customer/bind`

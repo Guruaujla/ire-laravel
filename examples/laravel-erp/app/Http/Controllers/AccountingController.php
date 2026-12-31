@@ -23,7 +23,7 @@ class AccountingController
         $tenantId = AccountingLink::where('workspace_id', $workspaceId)->value('tenant_id')
             ?: IntegrationRuntime::tenants()->registerOrResolveTenant($workspaceId, $request->user()->currentTeam->name ?? $workspaceId)['tenant_id'];
         $state = Str::random(40);
-        AccountingLink::updateOrCreate(['workspace_id' => $workspaceId], ['tenant_id' => $tenantId, 'connect_state' => $state]);
+        AccountingLink::updateOrCreate(['workspace_id' => $workspaceId], ['tenant_id' => $tenantId]);
 
         try {
             $session = IntegrationRuntime::connections()->start($tenantId, route('accounting.return'), $state);
@@ -41,16 +41,25 @@ class AccountingController
             return redirect('/')->with('status', $status);
         }
 
+        // Only now: a refused start must not end a sign-in that is still finishing.
+        AccountingLink::where('workspace_id', $workspaceId)->update(['connect_state' => $state]);
+
         return redirect()->away($session['authorize_url']);
     }
 
     public function return(Request $request)
     {
         $link = AccountingLink::where('workspace_id', $this->workspaceId($request))->firstOrFail();
+        // An older sign-in, ended by a newer start: its state was replaced, so say so and change nothing.
+        if ($request->query('status') === 'failed' && $request->query('reason') === 'session_replaced') {
+            return redirect('/')->with('status', 'You started connecting another accounting provider after this. Finish that one, or start again.');
+        }
         // One-time state check, then confirm with an authoritative read.
         abort_unless($link->connect_state !== null && hash_equals($link->connect_state, (string) $request->query('state')), 403);
         $link->update(['connect_state' => null]);
-        abort_unless(in_array($request->query('status'), ['connected', 'already_connected'], true), 422, 'The accounting provider was not connected.');
+        if (! in_array($request->query('status'), ['connected', 'already_connected'], true)) {
+            return redirect('/')->with('status', 'The accounting provider was not connected. Please start again.');
+        }
 
         $connectionId = (string) $request->query('connection_id');
         $connection = IntegrationRuntime::connections()->get($link->tenant_id, $connectionId);

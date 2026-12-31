@@ -101,9 +101,11 @@ at once: the newest choice wins. (Not in production yet, where the unfinished
 sign-in blocks the other provider for 17 minutes.) If they still finish the
 older sign-in, they come back with `status=failed` and
 `reason=session_replaced`: show "You started connecting {the other provider}
-after this. Finish that one, or start again." Only while a sign-in is being
-completed does `start` throw `accounting.connection_exists` without a
-`connection_id`: show "Try again in a minute".
+after this. Finish that one, or start again." (That return carries the `state`
+of the older start.) Only while a sign-in is being completed, or when both
+providers are started at the same moment, does `start` throw
+`accounting.connection_exists` with `reason` `sign_in_in_progress` and no
+`connection_id`: show "Try again in a minute". `retryable()` is then true.
 
 **Disconnect** is `connections()->disconnect()` (SDK 1.7.0 or later). It
 reads the connection's `provider_key` for you. Make a new key for each

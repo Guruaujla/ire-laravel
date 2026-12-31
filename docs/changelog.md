@@ -1506,6 +1506,13 @@ made; each reached production with the next release after it.
   if you call it on every connect; use your stored `tenant_id` instead. The
   name check was never a security boundary: only the external id decides which
   customer it is. The old refusal stays available as an option.
+- [Accounting API](accounting-operations.md#errors): a connect refused with
+  `accounting.connection_exists` only because a sign-in at the other provider is
+  still running has the new `reason` `sign_in_in_progress`, and its advice is to
+  send the same request again (`retry_same_request`). It was `fix_setup`.
+- New `PUT /v1/tenants/name` changes the stored name of a customer. Its ids,
+  connections and jobs stay as they are. SDKs: `renameTenant()`. Developer MCP:
+  `rename_customer`.
 - [Meetings API](meetings.md#errors): ending or updating a meeting that is
   still being created answers `409 meetings.meeting_not_started`, and sending
   the same request again works once the create is done. It was

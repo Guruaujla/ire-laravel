@@ -222,6 +222,7 @@ final class ExampleAppTest extends TestCase
         );
         self::assertSame('https://provider.example.invalid/a', $this->connect('w1', 'New name')->getTargetUrl());
         self::assertCount(1, $t->requests);
+        self::assertSame(40, strlen((string) AccountingLink::where('workspace_id', 'w1')->value('connect_state')));
         self::assertSame('t1', json_decode((string) $t->requests[0]->getBody(), true)['tenant_id']);
 
         // First connect of another workspace registers under its own id.
@@ -236,8 +237,31 @@ final class ExampleAppTest extends TestCase
         $this->migrate();
         $problem = ['code' => 'accounting.connection_exists', 'title' => 'x', 'status' => 409, 'provider_key' => 'xero'];
         $this->fakeRuntime(self::runtimeJson(409, $problem + ['connection_id' => 'c9']), self::runtimeJson(409, $problem));
+        AccountingLink::where('workspace_id', 'w1')->update(['connect_state' => 'xero-start']);
         self::assertStringContainsString('Disconnect xero', $this->connect('w1', 'A')->getSession()->get('status'));
         self::assertStringContainsString('Try again in a minute', $this->connect('w1', 'A')->getSession()->get('status'));
+        // The sign-in that is finishing can still come back.
+        self::assertSame('xero-start', AccountingLink::where('workspace_id', 'w1')->value('connect_state'));
+    }
+
+    public function test_a_failed_or_replaced_sign_in_comes_back_with_a_message(): void
+    {
+        $this->migrate();
+        AccountingLink::where('workspace_id', 'w1')->update(['connect_state' => 'newest']);
+        $back = function (array $query) {
+            $request = \Illuminate\Http\Request::create('/accounting/return', 'GET', $query);
+            $request->setUserResolver(static fn() => (object) ['id' => 1, 'current_team_id' => 'w1']);
+
+            return (new AccountingController())->return($request)->getSession()->get('status');
+        };
+        // The older sign-in: the newer start keeps its state.
+        self::assertStringContainsString('another accounting provider', $back(['status' => 'failed', 'reason' => 'session_replaced', 'state' => 'older']));
+        self::assertSame('newest', AccountingLink::where('workspace_id', 'w1')->value('connect_state'));
+        self::assertStringContainsString('was not connected', $back(['status' => 'failed', 'reason' => 'access_denied', 'state' => 'newest']));
+        self::assertNull(AccountingLink::where('workspace_id', 'w1')->value('connect_state'));
+        // Any other return with a state this app did not store is still refused.
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $back(['status' => 'connected', 'connection_id' => 'c9', 'state' => 'older']);
     }
 
     public function test_upgrade_copies_links_and_refuses_recreating_a_legacy_invoice(): void

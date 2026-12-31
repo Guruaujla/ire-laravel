@@ -26,7 +26,8 @@ any calendar provider that is enabled for it; nothing is tied to one product.
    when it says `completed`, store its `connection_id` for them. The
    `connection_id` in the first answer is only reserved for that attempt: if
    the person starts twice, each attempt has its own id, and the one they
-   finish first is the connection.
+   finish first is the connection. The other session stays `pending` and then
+   becomes `expired`, so do not wait for it.
 4. `GET /v1/calendar/providers?tenant_id=…` lists each calendar provider's
    capabilities and the tenant's calendar connections (with `status`), with their
    `principal_ref`, `principal_label` and what the person allowed

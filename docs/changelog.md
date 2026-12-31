@@ -1492,6 +1492,10 @@ Jobs, webhooks and tools:
 
 ## Coming next (not in production yet)
 
+- `POST /v1/sync-jobs/{id}/replay` of a completed calendar, meeting, email,
+  shipping, telephony or Xero refund job says that the job completed and there is
+  nothing to send again. Today the title can say to send it again. The status and
+  the code are the same.
 - [Context API](context.md): when more than 10 customers match a lookup, those
   that match the most of what you sent come first. The list was cut in order of
   id, so the best match could be missing.

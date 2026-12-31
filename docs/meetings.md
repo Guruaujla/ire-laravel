@@ -135,7 +135,8 @@ provider. `warnings` lists `access_not_applied` when you asked for an
   under the same key is `409 meetings.idempotency_conflict`. A key that was
   answered with an existing meeting keeps that answer on retry.
 - Meeting jobs cannot be replayed with `POST /v1/sync-jobs/{id}/replay`
-  (`409 sync_job.not_replayable`); send the operation again with a new key.
+  (`409 sync_job.not_replayable`). When a job failed, send the operation again
+  with a new key; when it completed, there is nothing to send again.
 - Native `POST /v1/operations/execute` refuses an `idempotency_key` that
   starts with `meetings:` (`400`); that prefix is reserved for meetings.
 - One meeting per `external_ref` per tenant. A create naming an

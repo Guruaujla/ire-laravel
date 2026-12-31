@@ -1492,6 +1492,12 @@ Jobs, webhooks and tools:
 
 ## Coming next (not in production yet)
 
+- [Context API](context.md): when more than 10 customers match a lookup, those
+  that match the most of what you sent come first. The list was cut in order of
+  id, so the best match could be missing.
+- [Meetings API](meetings.md#errors) (Google Meet): `error.message` of a refused
+  create or update has Google's own error word, and says when a personal account
+  does not allow `restricted`.
 - PHP SDK and Laravel package 1.23.0: `renameTenant()` for `PUT /v1/tenants/name`,
   `uploadAttachmentFile()` sends a CSV file as `text/csv`, and the Google Calendar
   example uses the current Calendar API.

@@ -308,7 +308,7 @@ otherwise.
 | `recovery` | What to do |
 | --- | --- |
 | `fix_request` | Nothing was written. Correct the request and send it again. When support ended the write as never applied, or it was abandoned (the job code ends in `not_written` or `abandoned`; the accounting API can say `accounting.write_not_applied`), the correction is a new record or change id. |
-| `review_and_resubmit` | Refresh the record, check it, then send it again with the **same** record id (`erp_id` or `internal_object_id`). If a write did go out, the runtime finds it by that id instead of writing twice. |
+| `review_and_resubmit` | Refresh the record, check it, then send it again with the **same** record id (`erp_id` or `internal_object_id`). If a write did go out, the runtime finds it by that id instead of writing twice. An email is different: send it with a new `external_ref` and name the failed one in [`retry_of`](email.md). |
 | `fix_setup` | Nothing was written. Change the connection, mapping or setting first, then send it again with the **same** record id. |
 | `fix_credentials` | Correct your API credentials first, then send it again. |
 | `ask_operator` | Contact support. Sending it again gets the same answer. |
@@ -587,7 +587,8 @@ dedupe on `delivery_id` as usual.
   then 2, 4 and 8 hours. A meeting nobody ended is final 24 hours after its
   scheduled end, unless a call is still running. After `final`, one check a day
   until 7 days after the meeting looks for a new file. An artifacts read you
-  make yourself can also send an event. Send `start` and `end` for a meeting
+  make yourself can also send an event. A meeting created with an `end` more
+  than 24 hours in the past is not checked: read its artifacts once. Send `start` and `end` for a meeting
   booked ahead, or end it through the API, so it is checked after it is held.
 - **Latency.** Usually within about five minutes of the provider having the
   file, plus delivery time. Google can take hours to process a recording.

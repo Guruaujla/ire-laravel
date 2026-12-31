@@ -78,7 +78,7 @@ There is one result per connected accounting system. `status` is one of:
 | `status` | Meaning | What to do |
 | --- | --- | --- |
 | `matched` | One customer. | Show it and read its summary. |
-| `ambiguous` | Several customers share the phone number or email address. | Let the user pick from `matches`. `more` is `true` when there are more than the 10 listed. |
+| `ambiguous` | Several customers share the phone number or email address. | Let the user pick from `matches`. `more` is `true` when there are more than the 10 listed. The customers that match the most of what you sent come first. |
 | `none` | No customer has it. | Show an unknown caller. |
 | `unavailable` | This connection cannot answer now. `reason` says why. | See the next table. |
 
@@ -124,13 +124,16 @@ created. `observed_at` says when it was read there.
 - **Any customer.** The first request reads the accounting system and takes a
   few seconds. Requests for one connection run one after another, so several first
   requests at once take longer (about 10 seconds for eight) and some can answer
-  `429 context.rate_limited`: wait `Retry-After` and ask again. For the next 15 minutes the answer comes at once from an
-  encrypted copy. Once that copy is over a minute old, `stale` is `true` and a
-  new one is being read: show what you have, and ask again after a few seconds
-  if you need the newest figures.
+  `429 context.rate_limited`: wait `Retry-After` and ask again. For the next
+  15 minutes the answer comes at once from an encrypted copy. Once that copy is
+  over a minute old, `stale` is `true` and a new one is being read: show what
+  you have, and ask again after a few seconds if you need the newest figures.
+  An incomplete summary (see `incomplete_fields`) is not kept, so the next
+  request reads the accounting system again.
 - **A customer you [watch](#watches)** is always answered at once, from the
   summary we keep. If something may have changed since, `stale` is `true`: show
-  it as last known. We read the new one in the background and send
+  it as last known. Your request starts the read of the new one, in the
+  background; until somebody asks, the old one can stay for hours. We send
   [`context.record.changed`](webhooks.md#contextrecordchanged) when it is there.
 
 ```json

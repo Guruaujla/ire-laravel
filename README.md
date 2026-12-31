@@ -179,7 +179,8 @@ it requires the SDK at `^1.19.0`, which adds `Telephony` for `telephony()`.
 From 1.21.0 it requires the SDK at `^1.21.0`, which adds watches to `context()`
 and the constants of the two `context.record.*` events. From 1.22.0 it requires
 the SDK at `^1.22.0`, which adds `Shipping` for `shipping()` (not available in
-production yet) and `limit` on the calendar and event lists.
+production yet) and `limit` on the calendar and event lists. From 1.23.0 it
+requires the SDK at `^1.23.0`, with which a renamed customer can connect.
 
 Each `SyncJob*` event has `tenantId`, `jobId`, `status`, `operationKey`,
 `externalObjectId`, `lastErrorCode`, `source` (`webhook` or `poll`) and `job`.

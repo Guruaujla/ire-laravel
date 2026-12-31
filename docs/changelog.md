@@ -1397,7 +1397,7 @@ made; each reached production with the next release after it.
   - `503 connect.provider_not_configured` carries `decision` `ask_operator`
     and `retryable` false. It carried neither, and the SDKs decided
     `stop_and_reconcile`, although no connect session was created.
-  - PHP SDK, next release: `uploadAttachmentFile()` sends a CSV file as `text/csv`,
+  - PHP SDK 1.23.0: `uploadAttachmentFile()` sends a CSV file as `text/csv`,
     and the Google Calendar example uses the current Calendar API.
 - [Telephony API](telephony.md#reads) (PBXware): call records filtered by
   `direction` work when you also send `extension`. Today this filter always

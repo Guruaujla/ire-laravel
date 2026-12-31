@@ -2,6 +2,18 @@
 
 Releases are published to `Guruaujla/ire-laravel` as `v` tags.
 
+## 1.23.0 (2026-12-31)
+
+Requires `ezee/integration-runtime-sdk` `^1.23.0`, with which a renamed customer
+can connect.
+
+- The Laravel ERP example registers a workspace once and then uses its stored
+  `tenant_id`, so a renamed workspace can connect. It also tells the customer to
+  try again in a minute when another provider's sign-in is finishing.
+- `integration-runtime:check` no longer prints "HTTP 404" when the setup is good.
+- `docs/`: every link opens. Links to pages that are not in this package go to the
+  developer docs in the Console, after sign-in, or to the public API file.
+
 ## 1.22.0 (2026-12-29)
 
 Requires `ezee/integration-runtime-sdk` `^1.22.0`.

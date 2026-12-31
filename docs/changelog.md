@@ -1302,23 +1302,35 @@ made; each reached production with the next release after it.
 
 ## Coming next (not in production yet)
 
-- [Accounting API](accounting-operations.md#accounting-operations-reference) (QuickBooks): when an invoice was
-  written but QuickBooks holds other totals, another date or another number, the
-  job fails with `accounting.write_uncertain` instead of
-  `accounting.tax_mismatch`. The advice is now to stop and reconcile, never to
-  send it again. `candidate_provider_id` names the invoice and `message` says
-  what differs. A mismatch found before the write is still
-  `accounting.tax_mismatch`.
+- [Accounting API](accounting-operations.md#accounting-operations-reference): a job whose document is, or may
+  be, in QuickBooks or Xero fails with `accounting.write_uncertain`, and the
+  advice is to stop and reconcile, never to send it again.
+  - A QuickBooks invoice, refund, credit memo, payment or invoice change that was
+    written but differs from what was sent. Today an invoice answers
+    `accounting.tax_mismatch` and the others `accounting.provider_refused`, which
+    reads as if nothing was saved. `candidate_provider_id` names the document and
+    `message` says what differs.
+  - A payment, refund or other new QuickBooks document whose answer was lost and
+    whose automatic retry was then refused, for example because the payment had
+    already lowered the invoice's balance. Today it can answer
+    `accounting.revision_conflict`.
+  - A fault of the provider or of our own service after the write was sent. Today
+    it answers `accounting.provider_refused`. When nothing was sent, it still does.
+  - A tax mismatch found before the write is still `accounting.tax_mismatch`.
+- [Accounting API](accounting-operations.md#accounting-operations-reference): spaces around a document number, a
+  payment reference or a line description are removed before the document is
+  written. Today QuickBooks saves such a document without them and the job fails.
 - `POST /v1/sync-jobs/{id}/replay`: a second replay of the same job returns the
   first replacement job, unless that one failed. Today two quick replays can run
   two jobs; the record is written once either way. The answer also has a
-  `polling_url`.
+  `polling_url`. A replay that arrives while the first one is starting gets
+  `202` with that job too, not `409`.
 - `POST /v1/operations/execute`: the answer has `idempotent_replay`. When it is
   true, the key already had a job, which may have finished or failed: read
   `polling_url` for its state.
 - [Prepayments](accounting-operations.md#accounting-operations-reference) (QuickBooks and Xero): applying a
   prepayment again under an application id that was already unapplied is refused
-  with `409 accounting.idempotency_conflict`. Today it answers `completed` and
+  with `409 accounting.document_exists`. Today it answers `completed` and
   applies nothing. Send a new application id.
 - [Accounting API](accounting-operations.md#accounting-operations-reference) (QuickBooks):
   - Deleting an invoice you voided through this API is `409 accounting.unsupported_change`. Today it is
@@ -1331,7 +1343,8 @@ made; each reached production with the next release after it.
     the job's `message`.
 - [Activity log](accounting-erp-screens.md#erp-screens-for-accounting): a finished operation has
   `document.provider_id`, and prepayment and credit application lines are worded
-  correctly.
+  correctly. A document that was saved with other details than were sent says so,
+  with its `provider_id`.
 - [Telephony API](telephony.md#calls-records-and-times): call records that you
   can store and compare across PBXs.
   - **Changed meaning, PBXware:** `duration_seconds` will be talk time, as it is on

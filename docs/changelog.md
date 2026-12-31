@@ -1514,6 +1514,30 @@ Jobs, webhooks and tools:
   `Calendar` and `Meetings`. The new `telephony.*` and calendar decisions and
   `accounting.write_not_applied` are in their tables, and `SyncJob::recovery()`
   reads a failed job's `recovery`.
+- [Accounting API](accounting-operations.md#accounting-operations-reference) (QuickBooks):
+  - A void, delete, refund or credit memo of an invoice whose earlier update is not
+    settled is `accounting.operation_in_progress`, and `message` names that update.
+    Today it is `accounting.amount_exceeded`.
+  - When an invoice update is saved with other details than were sent, `message`
+    also says when it is the private note or the due date.
+- [Accounting API](accounting-operations.md#accounting-operations-reference): the result of an invoice create or
+  update, a credit memo and a refund, and the invoice document read, have `number`:
+  the document number as QuickBooks or Xero stored it.
+- [Prepayments](accounting-operations.md#accounting-operations-reference) (QuickBooks and Xero): an application
+  id that is still applied, sent again with another amount, invoice or
+  prepayment, fails with `accounting.document_exists` and a `message`. Today it
+  is `accounting.provider_refused` without one. While the earlier apply is not
+  settled, it is `accounting.operation_in_progress`.
+- [Accounting API](accounting-operations.md#accounting-operations-reference) (Xero): a refund that is in Xero as
+  sent, and that we can read back, ends `completed`, also when our service lost
+  the last answer. Today it can end `accounting.write_uncertain`.
+- Known limit, [Accounting API](accounting-operations.md#accounting-operations-reference) (QuickBooks): an
+  invoice sent earlier with spaces around a line description cannot be refunded,
+  credited or updated through the API (`accounting.document_unlinked`). A payment
+  on it and its void work. Make the change in QuickBooks, or void the invoice and
+  send it again under a new `erp_id` and a new number.
+- [Activity log](accounting-erp-screens.md#erp-screens-for-accounting): an invoice in
+  QuickBooks that does not match an update says so, with its `provider_id`.
 - [Email API](email.md#send-email-from-outlook): people on Microsoft 365
   connect their Outlook mailbox (`provider_key` `microsoft-mail`) and send
   with the same code as Gmail, with messages up to 35 MB. `GET /v1/email/providers` gains

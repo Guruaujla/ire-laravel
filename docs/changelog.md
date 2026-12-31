@@ -1506,7 +1506,8 @@ Jobs, webhooks and tools:
   to send it again with a new key, which is refused again.
 - [Telephony API](telephony.md#pbx-differences) (PBXware): `field_rules` also names
   the rules for extension e-mail and voicemail PIN, queue name, number and agents,
-  and the IVR greeting.
+  and the IVR greeting. On both PBXs it names the ring group strategies the PBX
+  takes.
 - [Telephony API](telephony.md#calls-records-and-times) (FusionPBX): `to_number` of
   a call that a PBX script took is `null`. Today it reads `lua`.
 - TypeScript and Python SDKs, next release: one set of job end states and

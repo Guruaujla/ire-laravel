@@ -636,6 +636,9 @@ update, delete and a create of a number already taken each sent its event.
   `422 telephony.validation_failed` with the field in `fields`.
   `capabilities` states these rules in `field_rules`.
 - A DID's `trunk_id` is required on PBXware and not taken by FusionPBX.
+- A ring group's `strategy` is `simultaneous` or `round_robin` on PBXware, and
+  `simultaneous`, `sequential` or `random` on FusionPBX. The other values are
+  refused before anything is sent; `capabilities` states them in `field_rules`.
 - A ring group's `greeting` plays before the members ring.
   On PBXware it is `greeting-<name>` and the file must already exist on
   the PBX (otherwise `422 telephony.validation_failed` with
